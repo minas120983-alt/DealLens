@@ -15,6 +15,8 @@ APP = str(Path(__file__).resolve().parent.parent / "app.py")
 def fake(monkeypatch):
     for name in ("Ticker", "Search", "EquityQuery", "screen", "Industry"):
         monkeypatch.setattr(data.yf, name, getattr(fake_yahoo, name))
+    monkeypatch.setattr(data, "_yahoo_json", fake_yahoo.public_reply)
+    monkeypatch.setattr(data, "_refused_at", 0.0)
     data.st.cache_data.clear()
     yield
     data.st.cache_data.clear()

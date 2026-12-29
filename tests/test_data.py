@@ -8,6 +8,8 @@ from tests import fake_yahoo
 def fake(monkeypatch):
     for name in ("Ticker", "Search", "EquityQuery", "screen", "Industry"):
         monkeypatch.setattr(data.yf, name, getattr(fake_yahoo, name))
+    monkeypatch.setattr(data, "_yahoo_json", fake_yahoo.public_reply)
+    monkeypatch.setattr(data, "_refused_at", 0.0)
     data.st.cache_data.clear()
     yield
     data.st.cache_data.clear()
@@ -123,3 +125,52 @@ def test_partial_accounts_are_used_but_fetched_again(monkeypatch):
     monkeypatch.setitem(fake_yahoo.COMPANIES, "GAPS", fake_yahoo.COMPANIES["ACME"])
     monkeypatch.setattr(fake_yahoo.Ticker, "get_balance_sheet", fake_yahoo.Ticker.get_income_stmt)
     assert data.fetch_statements("GAPS")["balance"]
+
+
+# ---- the second route: yfinance is refused a token and returns an empty record ----
+@pytest.fixture
+def refused(monkeypatch):
+    class Refused(fake_yahoo.Ticker):
+        info = {}
+
+        def history(self, period="5d"):
+            raise ConnectionError("Invalid Crumb")
+
+    monkeypatch.setattr(data.yf, "Ticker", Refused)
+
+
+def test_refused_token_uses_public_addresses(refused):
+    c = data.load_company("REAL.L")
+    assert (c.currency, c.price) == ("GBP", pytest.approx(5.292))
+    assert c.name == "Realistic Test Grocers plc" and c.industry == "Grocery Stores"
+    assert c.revenue == pytest.approx(75_029e6)
+    assert c.ebitda == pytest.approx(3_293e6 + 1_969e6)      # EBIT + depreciation
+    assert c.shares == pytest.approx(6_228_724_955)
+    assert [y.label for y in c.years] == ["2025", "2026"]
+    assert c.years[-1].operating_cash_flow == pytest.approx(3_906e6)
+
+
+def test_us_receipt_counts_receipts_not_ordinary_shares(refused):
+    c = data.load_company("ADR")
+    assert c.shares == pytest.approx(5_699_084_708 / 2)
+
+
+def test_beta_is_measured_when_yahoo_gives_none(refused):
+    c = data.load_company("REAL.L")
+    assert c.beta == pytest.approx(0.5, abs=0.01)
+    assert c.beta_source != "Yahoo"
+
+
+def test_refused_screener_still_gives_peers(refused):
+    data.fetch_info("REAL.L")
+    peers = data.suggest_peers("TSCO.L", "Tesco PLC", "Grocery Stores", "grocery-stores", 1e10)
+    assert "SBRY.L" in peers and "TSCO.L" not in peers
+
+
+@pytest.mark.parametrize("ordinary, average, expected", [
+    (25_932e6, 5_186e6, 25_932e6 / 5), (17_148e6, 3_509e6, 17_148e6 / 5), (1_418_900, 2_157_333_421, 1_418_900 * 1520),
+    (14_532e6, 14_720e6, 14_532e6)])
+def test_share_units(ordinary, average, expected):
+    accounts = {"annualOrdinarySharesNumber": [("2025-12-31", ordinary, "USD")],
+                "annualDilutedAverageShares": [("2025-12-31", average, "USD")]}
+    assert data._listed_shares(accounts) == pytest.approx(expected, rel=0.02)

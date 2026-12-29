@@ -109,3 +109,51 @@ def screen(query, **_):
 class Industry:
     def __init__(self, key):
         self.top_companies = pd.DataFrame({"name": []})
+
+
+# ---- Yahoo's public addresses, for when yfinance is refused a token ----
+_PUBLIC = {
+    "REAL.L": ({"regularMarketPrice": 529.2, "currency": "GBp", "longName": "Realistic Test Grocers plc",
+                "fullExchangeName": "LSE", "fiftyTwoWeekLow": 411.7, "fiftyTwoWeekHigh": 622.5}, "Grocery Stores", "GBP", {
+        "EQ2CG_12M": {"2025-02-28": 69_000 * M, "2026-02-28": 73_712 * M}, "EQ2CG_TTM": {"2026-08-31": 75_029 * M},
+        "trailingEBIT": {"2026-08-31": 3_293 * M}, "trailingReconciledDepreciation": {"2026-08-31": 1_969 * M},
+        "annualOperatingCashFlow": {"2025-02-28": 3_500 * M, "2026-02-28": 3_906 * M},
+        "annualCapitalExpenditure": {"2025-02-28": -1_300 * M, "2026-02-28": -1_400 * M},
+        "quarterlyTotalDebt": {"2026-08-31": 14_000 * M}, "quarterlyCashAndCashEquivalents": {"2026-08-31": 2_000 * M},
+        "quarterlyOrdinarySharesNumber": {"2026-08-31": 6_228_724_955},
+        "annualOrdinarySharesNumber": {"2026-02-28": 6_400 * M}, "EQAFC_12M": {"2026-02-28": 6_606 * M}}),
+    "ADR": ({"regularMarketPrice": 99.5, "currency": "USD", "longName": "Receipt Test Energy plc",
+             "fullExchangeName": "NYSE"}, "Oil & Gas Integrated", "USD", {
+        "EQ2CG_12M": {"2025-12-31": 266_886 * M}, "annualOperatingCashFlow": {"2025-12-31": 42_863 * M},
+        "quarterlyOrdinarySharesNumber": {"2026-09-30": 5_699_084_708},
+        "annualOrdinarySharesNumber": {"2025-12-31": 5_689 * M}, "EQAFC_12M": {"2025-12-31": 2_974 * M}}),
+}
+
+
+def public_reply(path, **params):
+    import data
+    if "/chart/" in path:
+        symbol = path.rsplit("/", 1)[1]
+        if symbol == "LIMIT":
+            raise data.RateLimited("Yahoo Finance is limiting requests from this server.")
+        if params.get("range") == "5y":
+            half = 0.5 if symbol != "^GSPC" else 1.0
+            closes = [100.0]
+            for n in range(59):
+                closes.append(closes[-1] * (1 + half * (0.03 if n % 2 else -0.02)))
+            stamps = [int(pd.Timestamp(year=2022 + n // 12, month=n % 12 + 1, day=1).timestamp()) for n in range(60)]
+            return {"chart": {"result": [{"meta": {}, "timestamp": stamps,
+                                          "indicators": {"adjclose": [{"adjclose": closes}]}}]}}
+        if symbol not in _PUBLIC:
+            raise data.NotFound("no such listing")
+        return {"chart": {"result": [{"meta": _PUBLIC[symbol][0]}]}}
+    if "/search" in path:
+        return {"quotes": [{"symbol": s, "longname": v[0]["longName"], "industry": v[1], "quoteType": "EQUITY"}
+                           for s, v in _PUBLIC.items() if s == params["q"]]}
+    symbol = path.rsplit("/", 1)[1]
+    _, _, currency, rows = _PUBLIC[symbol]
+    return {"timeseries": {"result": [
+        {"meta": {"type": [name]}, name: [{"asOfDate": d, "currencyCode": currency,
+                                           ("restatedValue" if name.startswith("EQ") else "reportedValue"): {"raw": v}}
+                                          for d, v in points.items()]}
+        for name, points in rows.items()]}}
