@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import html
 import math
-from functools import lru_cache
 from pathlib import Path
 from urllib.parse import quote
 
@@ -43,7 +42,6 @@ CARDS = (
 )
 
 
-@lru_cache(maxsize=None)
 def _asset(name: str) -> str:
     return (ASSETS / name).read_text(encoding="utf-8")
 
