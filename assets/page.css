@@ -13,6 +13,9 @@
 
 html { scroll-behavior: smooth; }
 [data-testid="stHeader"] { background: transparent; height: 0; }
+/* Streamlit Cloud adds a full-width toolbar over the page: only its buttons may take clicks. */
+[data-testid="stHeader"], [data-testid="stHeader"] * { pointer-events: none !important; }
+[data-testid="stHeader"] :is(a, button, [role="button"]), [data-testid="stHeader"] :is(a, button, [role="button"]) * { pointer-events: auto !important; }
 [data-testid="stStatusWidget"], [data-testid="stDecoration"] { display: none; }
 [data-testid="stMain"] {
   overflow-x: hidden;
@@ -164,3 +167,6 @@ button[data-variant="pills"]:hover p { color: #060914; }
   .st-key-fieldpanel, .st-key-controls, .st-key-curvepanel, .st-key-numbers { padding: 1rem .85rem; }
   .footer { padding-left: 1rem; padding-right: 1rem; }
 }
+
+/* Start below Streamlit Cloud's own buttons when they are shown. */
+[data-testid="stApp"]:has([data-testid="stToolbarActions"]) [data-testid="stMainBlockContainer"] { padding-top: 3.6rem; }
