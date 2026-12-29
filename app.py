@@ -509,7 +509,7 @@ def inputs_tab(company, downloaded, wacc, source, debt_estimated, dcf_on) -> Non
             st.session_state.setdefault(f"{ticker}|{name}", float(value))
             column.number_input(label, key=f"{ticker}|{name}", step=0.05, format="%.2f",
                                 on_change=reset_sliders, args=(ticker, ("wacc",)))
-        beta_note = "Yahoo gave none, so 1.0 is assumed" if company.beta is None else f"Yahoo: {company.beta:.2f}"
+        beta_note = "Yahoo gave none, so 1.0 is assumed" if company.beta is None else f"{company.beta_source}: {company.beta:.2f}"
         build = [("Beta used (kept between 0.6 and 2.0)", f"{wacc.beta:.2f} ({beta_note})"),
                  ("Cost of equity = bond yield + beta × risk premium", pct(wacc.cost_of_equity, 2)),
                  ("Cost of debt before tax" + (" (estimate: yield + 1.5 points)" if debt_estimated else ""),
