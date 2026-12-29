@@ -79,7 +79,8 @@ class Ticker:
         info = COMPANIES.get(self.symbol, {})
         return self._table({"TotalDebt": [info.get("totalDebt")] * 4,
                             "CashCashEquivalentsAndShortTermInvestments": [info.get("totalCash")] * 4,
-                            "MinorityInterest": [0.0] * 4})
+                            "MinorityInterest": [0.0] * 4, "CommonStockEquity": [3000 * M] * 4,
+                            "OrdinarySharesNumber": [520 * M, 515 * M, 508 * M, 500 * M]})
 
     def history(self, period="5d"):
         rates = {"USDGBP=X": 0.8, "GBPUSD=X": 1.25, "^TNX": 5.06}
@@ -143,7 +144,8 @@ def public_reply(path, **params):
                 closes.append(closes[-1] * (1 + half * (0.03 if n % 2 else -0.02)))
             stamps = [int(pd.Timestamp(year=2022 + n // 12, month=n % 12 + 1, day=1).timestamp()) for n in range(60)]
             return {"chart": {"result": [{"meta": {}, "timestamp": stamps,
-                                          "indicators": {"adjclose": [{"adjclose": closes}]}}]}}
+                                          "indicators": {"adjclose": [{"adjclose": closes}],
+                                                         "quote": [{"close": closes}]}}]}}
         if symbol not in _PUBLIC:
             raise data.NotFound("no such listing")
         return {"chart": {"result": [{"meta": _PUBLIC[symbol][0]}]}}

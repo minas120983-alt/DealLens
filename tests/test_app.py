@@ -114,7 +114,7 @@ def test_bank_has_no_cash_flow_valuation():
     app = open_app("BANK.L")
     text = page_text(app)
     assert "No cash flow valuation" in text and "Banks borrow" in text
-    assert not app.slider
+    assert not [s for s in app.slider if s.label.startswith(('Cash margin', 'Growth', 'Discount'))]
 
 
 def test_missing_figures_are_named_and_can_be_typed():
