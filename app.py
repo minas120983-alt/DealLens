@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import html
 import re
-from dataclasses import replace
+from types import SimpleNamespace
 
 import pandas as pd
 import streamlit as st
@@ -11,16 +11,18 @@ import streamlit as st
 import charts
 import data
 import engine
+import export
+import tools
 import ui
+from assumptions import (FIGURES, SLIDERS, default_assumptions, discount_rate, figure_key, past_growth,
+                         reset_sliders, slider_key, with_overrides, yearly_cash_flows)
+from formats import big_formatter, md, money_formatter, pct, symbol
 
 st.set_page_config(
     page_title="DealLens", layout="wide",
     page_icon='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><circle cx="14" cy="14" r="9" '
               'fill="none" stroke="#3f7fd0" stroke-width="4"/><path d="M21 21l8 8" stroke="#9cc7dd" '
               'stroke-width="4" stroke-linecap="round"/></svg>')
-
-SYMBOLS = {"USD": "$", "GBP": "£", "EUR": "€", "JPY": "¥", "INR": "₹", "HKD": "HK$", "CAD": "C$",
-           "AUD": "A$", "ILS": "₪", "ZAR": "R", "CHF": "CHF ", "SEK": "SEK ", "KWD": "KD "}
 
 EXAMPLES = {"Tesco": "TSCO.L", "Apple": "AAPL", "Shell": "SHEL.L", "Microsoft": "MSFT",
             "HSBC": "HSBA.L", "Made-up demo": data.DEMO_TICKER}
@@ -29,59 +31,18 @@ ui.page_style()
 
 
 # --------------------------------------------------------------------------
-# Formatting
-# --------------------------------------------------------------------------
-def symbol(currency: str) -> str:
-    return SYMBOLS.get(currency, f"{currency} ")
-
-
-def money_formatter(currency: str):
-    sym = symbol(currency)
-
-    def money(value: float) -> str:
-        sign = "−" if value < 0 else ""
-        value = abs(value)
-        return f"{sign}{sym}{value:,.0f}" if value >= 1000 else f"{sign}{sym}{value:,.2f}"
-
-    return money
-
-
-def big_formatter(currency: str):
-    sym = symbol(currency)
-
-    def big(value: float | None) -> str:
-        if value is None:
-            return "n/a"
-        sign = "−" if value < 0 else ""
-        value = abs(value)
-        for size, suffix in ((1e12, "tn"), (1e9, "bn"), (1e6, "m")):
-            if value >= size:
-                return f"{sign}{sym}{value / size:,.1f}{suffix}"
-        return f"{sign}{sym}{value:,.0f}"
-
-    return big
-
-
-def md(text: str) -> str:
-    """Stop Streamlit reading dollar signs as maths."""
-    return text.replace("$", "\\$")
-
-
-def pct(value: float, places: int = 1) -> str:
-    return f"{value * 100:.{places}f}%".replace("-", "−")
-
-
-# --------------------------------------------------------------------------
 # Navigation
 # --------------------------------------------------------------------------
 def open_company(ticker: str) -> None:
-    st.query_params["t"] = ticker
+    tools.go(t=ticker)
 
 
-def go_home() -> None:
-    st.query_params.clear()
-    for key in ("query", "matches", "search_message"):
-        st.session_state.pop(key, None)
+def open_compare(first: str = "") -> None:
+    tools.go(compare=first)
+
+
+def open_watchlist() -> None:
+    tools.go(view="watchlist")
 
 
 def run_search() -> None:
@@ -127,38 +88,8 @@ def pick_example() -> None:
 
 
 # --------------------------------------------------------------------------
-# Figures: downloaded values, overridden by anything the user types
+# Controls
 # --------------------------------------------------------------------------
-FIGURES = {   # attribute: (label, shown in millions)
-    "revenue": ("Revenue, last 12 months", True),
-    "ebitda": ("EBITDA, last 12 months", True),
-    "net_income": ("Net profit, last 12 months", True),
-    "debt": ("Total debt", True),
-    "cash": ("Cash and short-term investments", True),
-    "other_claims": ("Minority interests and preferred shares", True),
-    "shares": ("Shares in issue", True),
-    "price": ("Share price", False),
-}
-MARGIN_KEY = "typed_margin"
-
-
-def figure_key(ticker: str, name: str) -> str:
-    return f"{ticker}|fig|{name}"
-
-
-def with_overrides(company: data.Company) -> data.Company:
-    changes = {}
-    for name, (_, millions) in FIGURES.items():
-        key = figure_key(company.ticker, name)
-        typed = st.session_state.get(key)
-        if typed is not None and typed != st.session_state.get(f"{key}|seed"):
-            changes[name] = typed * 1e6 if millions else typed
-    out = replace(company, **changes)
-    if out.price and out.shares:
-        out.market_cap = out.price * out.shares
-    return out
-
-
 def figure_box(company: data.Company, name: str) -> None:
     label, millions = FIGURES[name]
     value = getattr(company, name)
@@ -173,83 +104,13 @@ def figure_box(company: data.Company, name: str) -> None:
     st.number_input(f"{label} ({unit})", key=key, format="%.2f", placeholder="Not available, type it in")
 
 
-# --------------------------------------------------------------------------
-# Default assumptions
-# --------------------------------------------------------------------------
-def yearly_cash_flows(company: data.Company, subtract_pay: bool) -> tuple[list[str], list[float], list[float]]:
-    labels, flows, revenues = [], [], []
-    for y in company.years:
-        if y.revenue is None or y.operating_cash_flow is None or y.capex is None:
-            continue
-        labels.append(y.label)
-        revenues.append(y.revenue)
-        flows.append(engine.unlevered_fcf(y.operating_cash_flow, y.capex, y.interest, y.tax_rate,
-                                          y.share_based_pay, subtract_pay, y.interest_in_operating))
-    return labels, flows, revenues
-
-
-def past_growth(company: data.Company) -> tuple[float | None, int]:
-    revenues = [y.revenue for y in company.years if y.revenue][-4:]
-    periods = len(revenues) - 1
-    return (engine.cagr(revenues[0], revenues[-1], periods), periods) if periods > 0 else (None, 0)
-
-
-def setting(ticker: str, name: str, default):
-    value = st.session_state.get(f"{ticker}|{name}")
-    return default if value is None else value
-
-
-def discount_rate(company: data.Company) -> tuple[engine.Wacc, str, bool]:
-    default_rate, source = data.risk_free(company.report_currency)
-    rate = setting(company.ticker, "rf", round(default_rate * 100, 2)) / 100
-    erp = setting(company.ticker, "erp", round(data.ERP * 100, 2)) / 100
-    beta = setting(company.ticker, "beta", company.beta)
-    tax = company.years[-1].tax_rate if company.years else 0.25
-    cost_of_debt, estimated = engine.estimate_cost_of_debt(company.interest, company.debt, rate)
-    wacc = engine.cost_of_capital(rate, erp, beta, company.market_cap or 0.0, company.debt or 0.0,
-                                  cost_of_debt, tax)
-    return wacc, source, estimated
-
-
-def default_assumptions(company: data.Company, subtract_pay: bool) -> dict:
-    """Slider starting points, in percent."""
-    untouched = {"rf": round(data.risk_free(company.report_currency)[0] * 100, 2) if company.is_demo else None,
-                 "erp": round(data.ERP * 100, 2), "beta": 1.0}
-    if company.is_demo and all(setting("DEMO", k, v) == v for k, v in untouched.items()):
-        margin = 9.5 if subtract_pay else 10.0
-        return {"growth": 5.0, "margin": margin, "wacc": 9.0, "terminal": 2.0}
-    _, flows, revenues = yearly_cash_flows(company, subtract_pay)
-    average = engine.average_margin(flows, revenues)
-    growth, _ = past_growth(company)
-    wacc, _, _ = discount_rate(company)
-    terminal = 1.0 if company.report_currency in ("JPY", "CHF") else 2.0
-    return {
-        "growth": round(engine.clamp((growth if growth is not None else 0.03) * 100, 0.0, 15.0) * 2) / 2,
-        "margin": round(max(average or 0.0, 0.0) * 100, 1),
-        "wacc": round(wacc.wacc * 100, 1),
-        "terminal": terminal,
-    }
-
-
-SLIDERS = ("growth", "margin", "wacc", "terminal")
-
-
-def slider_key(ticker: str, name: str) -> str:
-    return f"{ticker}|s|{name}"
-
-
-def reset_sliders(ticker: str, names=SLIDERS) -> None:
-    for name in names:
-        st.session_state.pop(slider_key(ticker, name), None)
-
-
 def assumption_slider(ticker: str, name: str, label: str, low: float, high: float, step: float,
                       default: float, help_text: str) -> float:
     key = slider_key(ticker, name)
     low, high = min(low, float(int(default) - 1)), max(high, float(int(default) + 2))
     if name in ("margin", "terminal"):
         low = max(low, 0.0)
-    st.session_state.setdefault(key, float(default))
+    st.session_state[key] = min(max(float(st.session_state.get(key, default)), low), high)
     return st.slider(label, low, high, step=step, key=key, format="%.1f%%", help=help_text)
 
 
@@ -420,6 +281,7 @@ def add_peers_control(company: data.Company) -> None:
     def save():
         cleaned = [t.strip().upper() for t in st.session_state[widget] if t.strip()]
         st.session_state[key] = list(dict.fromkeys(cleaned))
+        st.session_state[f"{key}|edited"] = True
 
     st.multiselect("Comparable companies (remove any, or type a ticker and press Enter)",
                    options=list(dict.fromkeys(current + st.session_state[widget])), key=widget,
@@ -531,6 +393,91 @@ def missing_figures(company: data.Company, dcf_on: bool) -> list[str]:
     return [name for name in needed if getattr(company, name) is None]
 
 
+def go_further(view) -> None:
+    options = {"Bear, base, bull": tools.scenarios_tool, "Buyout": tools.buyout_tool,
+               "Was the market right?": tools.look_back_tool}
+    commodity = data.commodity_for(view.company)
+    if commodity:
+        options[f"{commodity.name} price"] = tools.commodity_tool
+    ui.section("further", "Go further", "Stress the view the way an investor would.")
+    with st.container(key="further"):
+        # Only the chosen tool runs, so moving a slider stays quick.
+        key = f"{view.company.ticker}|tool"
+        chosen = st.segmented_control("Tool", list(options), default=list(options)[0], key=key, required=True,
+                                      label_visibility="collapsed")
+        options.get(chosen, tools.scenarios_tool)(view)
+
+
+def pdf_for(view) -> bytes:
+    """Collect the words and figures on screen into one page."""
+    company, money = view.company, view.money
+    figures = [("Market value", view.big(company.market_cap)), ("Revenue, last 12 months", view.big(company.revenue)),
+               ("EBITDA, last 12 months", view.big(company.ebitda)), ("Net profit, last 12 months", view.big(company.net_income)),
+               ("Debt", view.big(company.debt)), ("Cash", view.big(company.cash))]
+    if view.result is not None:
+        i, price, value = view.inputs, company.price, view.result.value_per_share
+        gap = value / price - 1
+        look = "cheap" if gap > 0.10 else "expensive" if gap < -0.10 else "close to fairly priced"
+        if view.implied is None:
+            verdict = f"No growth rate explains {money(price)} a share on these assumptions."
+        else:
+            verdict = (f"At {money(price)}, the market is betting that cash flow "
+                       f"{'grows' if view.implied >= 0 else 'shrinks'} about {pct(abs(view.implied))} a year for five "
+                       f"years. At {pct(i.growth)}, the shares look {look}.")
+        history, periods = past_growth(company)
+        stats = [("Cash flow value per share", money(max(value, 0)),
+                  f"{abs(gap):.0%} {'above' if gap >= 0 else 'below'} today's price"),
+                 ("Growth the price implies", "n/a" if view.implied is None else pct(view.implied), "a year for 5 years"),
+                 ("Past revenue growth", "n/a" if history is None else pct(history), f"a year over {periods} years")]
+        side, other = ("below", "above") if value >= price else ("above", "below")
+
+        def limit(number, word):
+            return "No level" if number is None else f"{word} {pct(number)}"
+
+        proof = [("Growth, years 1 to 5", pct(i.growth), limit(view.implied, side)),
+                 ("Cash margin", pct(i.margin), limit(engine.breakeven_margin(price, i), side)),
+                 ("Discount rate", pct(i.wacc), limit(engine.breakeven_wacc(price, i), other)),
+                 ("Long-run growth", pct(i.terminal_growth), limit(engine.breakeven_terminal_growth(price, i), side))]
+        return export.pdf_page(view, verdict, stats, proof, figures)
+    own, peers = view.analysis["own_pe"], view.analysis["stats_pe"]
+    multiples = [("Price to profit", "n/a" if own is None else f"{own:.1f}x", ""),
+                 ("Similar companies, median", "n/a" if not peers else f"{peers.median:.1f}x", "")]
+    bank = view.bank
+    if bank is not None:
+        gap = bank.value / company.price - 1
+        verdict = (f"At {money(company.price)}, the market is betting on a return on equity of {pct(bank.implied_roe)} a "
+                   f"year for good. It made {pct(bank.actual_roe)} in the last 12 months.")
+        stats = [("Value per share", money(bank.value), f"{abs(gap):.0%} {'above' if gap >= 0 else 'below'} today's price"),
+                 ("Return on equity used", pct(bank.roe), f"cost of equity {pct(bank.cost_of_equity)}"),
+                 ("Price to book value", f"{bank.price_to_book:.2f}x", f"book value {money(bank.book_per_share)} a share")]
+        figures = [f for f in figures if f[0] not in ("EBITDA, last 12 months", "Debt", "Cash")] + \
+            [("Shareholders' equity", view.big(company.book_equity))]
+        return export.pdf_page(view, verdict, stats + multiples, [], figures)
+    verdict = f"At {money(company.price)}, the shares are compared with similar companies only."
+    return export.pdf_page(view, verdict, multiples + [("Market value", view.big(company.market_cap), "")] + multiples,
+                           [], figures)
+
+
+def action_row(view, raw) -> None:
+    ticker = view.company.ticker
+    stem = export.file_stem(view)
+    # The files are only made when the button is pressed.
+    st.download_button("Excel model", data=lambda: export.excel_model(view), file_name=f"{stem}.xlsx", key="xlsx",
+                       mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", on_click="ignore",
+                       icon=":material/table_view:")
+    st.download_button("One-page PDF", data=lambda: pdf_for(view), file_name=f"{stem}.pdf", key="pdf",
+                       mime="application/pdf", on_click="ignore", icon=":material/picture_as_pdf:")
+    on_list = ticker in tools.watched()
+    if st.button("On your watchlist" if on_list else "Add to watchlist", key="watch",
+                 icon=":material/check:" if on_list else ":material/add:"):
+        tools.toggle_watch(ticker)
+        st.rerun()
+    if st.button("Compare", key="compare", icon=":material/compare_arrows:"):
+        open_compare(ticker)
+        st.rerun()
+    ui.share(ticker, tools.link_text(tools.link_params(view, raw)))
+
+
 # --------------------------------------------------------------------------
 # Everything that reacts to a control. Only this part reruns when one moves.
 # --------------------------------------------------------------------------
@@ -571,6 +518,7 @@ def workbench(raw: data.Company) -> None:
             implied = engine.implied_growth(company.price, inputs)
 
     # ---- headline, shown before the slower downloads of similar companies ----
+    above = st.container()
     if result is not None:
         headline(company, inputs, result, implied, money)
     elif dcf_on:
@@ -578,24 +526,42 @@ def workbench(raw: data.Company) -> None:
                     "<b>Set the cash margin you think the business can reach.</b>" if not history_missing else
                     "The cash flow history is missing. <b>Set a cash margin</b> (free cash flow as a share of "
                     "revenue) to run the valuation.", [])
+    actions = st.container(key="actions", horizontal=True, vertical_alignment="center")
     peers, problems = load_peers(company)
     analysis = peer_analysis(company, peers)
-    if not dcf_on:
+    bank = tools.bank_value(company, wacc)
+    if bank is not None:
+        gap = bank.value / company.price - 1
+        with above:
+            ui.headline(ticker, f"At <b>{html.escape(money(company.price))}</b>, the market is betting on a return on "
+                        f"equity of <b>{pct(bank.implied_roe)}</b> a year for good. It made {pct(bank.actual_roe)} in the "
+                        "last 12 months.", [
+                            ("Value per share", money(bank.value),
+                             f"{abs(gap):.0%} {'above' if gap >= 0 else 'below'} today's price"),
+                            ("Price to book value", f"{bank.price_to_book:.2f}x", f"{money(bank.book_per_share)} of book a share"),
+                            ("Price to profit", "n/a" if analysis["own_pe"] is None else f"{analysis['own_pe']:.1f}x",
+                             "n/a for peers" if not analysis["stats_pe"] else
+                             f"similar companies: {analysis['stats_pe'].median:.1f}x")])
+    elif not dcf_on:
         stats, own = analysis["stats_pe"], analysis["own_pe"]
         if stats and own:
             relation = "a higher" if own > stats.median * 1.1 else "a lower" if own < stats.median * 0.9 \
                 else "about the same"
             join = "than" if relation != "about the same" else "as"
-            ui.headline(ticker, f"At <b>{html.escape(money(company.price))}</b>, the shares trade on "
-                        f"<b>{own:.1f} times</b> profit, {relation} multiple {join} similar companies at "
-                        f"<b>{stats.median:.1f} times</b>.", [])
-        st.info(f"**No cash flow valuation for this company.** {blocked} Use the comparison with similar "
-                "companies instead.")
+            with above:
+                ui.headline(ticker, f"At <b>{html.escape(money(company.price))}</b>, the shares trade on "
+                            f"<b>{own:.1f} times</b> profit, {relation} multiple {join} similar companies at "
+                            f"<b>{stats.median:.1f} times</b>.", [])
+    if not dcf_on:
+        instead = "It is valued on its return on equity instead." if bank is not None else \
+            "Use the comparison with similar companies instead."
+        st.info(f"**No cash flow valuation for this company.** {blocked} {instead}")
 
     # ---- chart and assumptions ------------------------------------------
     ui.anchor("valuation")
     with st.container(key="valuation"):
-        chart_area, controls = st.columns([2.25, 1], gap="medium") if dcf_on else (st.container(), None)
+        chart_area, controls = st.columns([2.25, 1], gap="medium") if dcf_on or bank is not None \
+            else (st.container(), None)
 
     if dcf_on:
         with controls, st.container(key="controls"):
@@ -624,6 +590,21 @@ def workbench(raw: data.Company) -> None:
                           on_change=reset_sliders, args=(ticker, ("margin",)))
                 st.toggle("Show analyst price targets", key=f"{ticker}|targets")
 
+    elif bank is not None:
+        with controls, st.container(key="controls"):
+            gap = bank.value / company.price - 1
+            ui.readout(ticker, money(bank.value),
+                       f"{abs(gap):.0%} {'above' if gap >= 0 else 'below'} {money(company.price)}",
+                       "up" if gap > 0.10 else "down" if gap < -0.10 else "flat")
+            ui.panel_title("Your assumptions")
+            tools.bank_controls(company, wacc)
+
+    view = SimpleNamespace(company=company, inputs=inputs, result=result, implied=implied, wacc=wacc, peers=peers,
+                           analysis=analysis, money=money, big=big, bank=bank, deal=None, cases=[], field=[])
+    if result is not None:
+        view.deal = tools.lbo_inputs(view)
+        view.cases = tools.scenarios(ticker, inputs)
+
     with chart_area, st.container(key="fieldpanel"):
         ui.panel_title("What a share is worth, method by method")
         bars = []
@@ -636,6 +617,13 @@ def workbench(raw: data.Company) -> None:
             if implied_prices:
                 bars.append((label, *implied_prices, "peers", "Similar companies",
                              "Middle half of peers, mark at the median"))
+        if bank is not None:
+            bars.append(("Return on equity", bank.low, bank.value, bank.high, "dcf", "Price to book it deserves",
+                         "Cost of equity ±1 point"))
+        buyer = tools.lbo_range(view.deal)
+        if buyer:
+            bars.append(("Buyout (LBO)", *buyer, "deal", "Most a buyer could pay",
+                         "For returns of 25%, 20% and 15% a year"))
         if company.low_52w and company.high_52w:
             bars.append(("Last 52 weeks", company.low_52w, None, company.high_52w, "market", "Where it has traded",
                          "Lowest to highest price"))
@@ -647,6 +635,7 @@ def workbench(raw: data.Company) -> None:
                   "mid": None if mid is None else max(mid, 0), "kind": kind, "note": note,
                   "hover": f"{money(low)} to {money(high)}. {how}."}
                  for label, low, mid, high, kind, note, how in bars]
+        view.field = field
         if field:
             ui.football_field(ticker, field, company.price, money)
         else:
@@ -658,6 +647,10 @@ def workbench(raw: data.Company) -> None:
         prove_wrong(company, inputs, result, implied, wacc, money)
         ui.section("drivers", "What matters most", "The assumption to argue about first.")
         what_matters(company, inputs, result, money)
+        go_further(view)
+
+    with actions:
+        action_row(view, raw)
 
     ui.section("numbers", "The numbers", "Every figure can be checked, and most can be changed.")
     with st.container(key="numbers"):
@@ -685,12 +678,20 @@ def search_box() -> None:
 
 def top_bar():
     """Returns the slot for the section links, filled once the company is known."""
-    left, middle, right = st.columns([1, 2, 2.3], vertical_alignment="center")
+    left, middle, right = st.columns([1, 1.75, 2.9], vertical_alignment="center")
     with left:
         ui.brand()
     with middle:
         search_box()
     return right.empty()
+
+
+def page_buttons() -> None:
+    st.button("Compare two companies", key="go_compare", on_click=open_compare, type="tertiary",
+              icon=":material/compare_arrows:")
+    count = len(tools.watched())
+    st.button(f"Watchlist ({count})" if count else "Watchlist", key="go_watch", on_click=open_watchlist,
+              type="tertiary", icon=":material/visibility:")
 
 
 def landing() -> None:
@@ -705,6 +706,8 @@ def landing() -> None:
                     "is paying for.")
             search_box()
             st.pills("Or start with one of these", list(EXAMPLES), key="example", on_change=pick_example)
+            with st.container(key="herolinks", horizontal=True):
+                page_buttons()
     ui.cards()
 
 
@@ -716,6 +719,7 @@ def company_page(ticker: str, links) -> None:
     if not re.fullmatch(r"[A-Z0-9.\-=^&]{1,20}", ticker):
         st.warning("That isn't a ticker. Search by company name above.")
         return
+    tools.read_link(ticker)
     manual_rate = st.session_state.get(f"{ticker}|fxrate")
     try:
         if ticker == data.DEMO_TICKER:
@@ -746,7 +750,8 @@ def company_page(ticker: str, links) -> None:
     valued = data.dcf_block_reason(company) is None
     with links:
         ui.nav_links([("valuation", "Valuation")] +
-                     ([("prove", "Prove it wrong"), ("drivers", "What matters most")] if valued else []) +
+                     ([("prove", "Prove it wrong"), ("drivers", "What matters most"),
+                      ("further", "Go further")] if valued else []) +
                      [("numbers", "The numbers")])
     ui.company_header(company.name, meta, price, company.is_demo)
 
@@ -763,6 +768,16 @@ def company_page(ticker: str, links) -> None:
 selected = st.query_params.get("t")
 if selected:
     company_page(selected.upper(), top_bar())
+elif "compare" in st.query_params:
+    with top_bar():
+        with st.container(key="toplinks", horizontal=True, horizontal_alignment="right"):
+            page_buttons()
+    tools.compare_page()
+elif st.query_params.get("view") == "watchlist":
+    with top_bar():
+        with st.container(key="toplinks", horizontal=True, horizontal_alignment="right"):
+            page_buttons()
+    tools.watchlist_page()
 else:
     landing()
 ui.footer()

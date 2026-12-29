@@ -8,7 +8,14 @@ and comparable companies), and runs the DCF backwards to find the growth the cur
 - Football field: DCF, EV/EBITDA, P/E, 52-week and analyst ranges against today's price
 - Reverse DCF with the break-even level for every assumption
 - Sensitivity ranking, and the share of value that arrives after year five
-- Handles pence quoting, accounts in a different currency, banks, insurers and REITs
+- Bear, base and bull cases with a weighted value
+- Buyout (LBO): return, debt paydown, and the most a buyer could pay for 20% a year
+- "Was the market right?": the growth an old share price assumed, against what happened
+- Banks and insurers valued on return on equity against price to book
+- Oil, gold, copper and silver producers: the commodity price the shares assume
+- Compare two companies, a watchlist ranked by how much growth each price assumes, and links that save your view
+- Excel model with live formulas, and a one-page PDF
+- Handles pence quoting, accounts in a different currency, US receipts, banks, insurers and REITs
 - A made-up demo company that works with no connection
 
 For education only. Not investment advice.
@@ -41,11 +48,14 @@ Needs Python 3.10 or newer.
 |---|---|
 | `app.py` | What appears on screen and in what order |
 | `ui.py`, `assets/` | The look and the animations: styles, valuation bars, rolling figures, front-page lens |
+| `tools.py` | Scenarios, buyout, look-back test, commodity prices, banks, comparing, the watchlist and links |
+| `assumptions.py`, `formats.py` | Starting assumptions and typed figures; how money and percentages are written |
+| `export.py` | The Excel model and the PDF |
 | `static/` | The DM Sans font (SIL Open Font License, included) |
 | `engine.py` | Finance formulas only, no data calls |
 | `data.py` | Yahoo Finance download, caching, currencies, fallbacks, demo company |
-| `charts.py` | Plotly charts for the growth curve and cash flow forecast |
-| `tests/` | Formula, data-handling and whole-app tests (with a stand-in for Yahoo) |
+| `charts.py` | Plotly charts for the detail views |
+| `tests/` | Formula, data-handling, download and whole-app tests (with a stand-in for Yahoo). The Excel test recalculates every formula in LibreOffice and compares it with the app |
 
 ## Check the maths
 
@@ -73,7 +83,7 @@ Update `RISK_FREE` and `ERP` at the top of `data.py`. All can also be changed in
   especially for US retailers with large leases.
 - Debt is taken at book value, converted at today's exchange rate.
 - One growth rate and one margin for years 1 to 5. A real model would forecast each line.
-
-## Later
-
-Buyout (LBO) returns, Excel download, commodity price slider.
+- The look-back test covers about three years, because Yahoo gives four years of accounts. It uses today's discount rate.
+- The link between a commodity price and cash flow, the buyout's interest rate and fees, and the starting bear and
+  bull cases are estimates. All but the 2% fee can be changed in the app.
+- The watchlist lives in the page's web address, so bookmark the page to keep it.

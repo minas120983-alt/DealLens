@@ -60,7 +60,17 @@ def page_style() -> None:
 
 
 def brand() -> None:
-    st.html(f'<a class="brand" href="./" target="_self">{_image(LOGO)}DealLens</a>')
+    watch = st.query_params.get("w", "")      # keep the watchlist when going home
+    home = "./?w=" + quote(watch, safe=",") if watch else "./"
+    st.html(f'<a class="brand" href="{home}" target="_self">{_image(LOGO)}DealLens</a>')
+
+
+def page_title(title: str, note: str) -> None:
+    st.html(f'<div class="page-title"><h1>{html.escape(title)}</h1><p>{html.escape(note)}</p></div>')
+
+
+def share(ident: str, query: str) -> None:
+    _part("share", {"id": ident, "query": query}, "share")
 
 
 def nav_links(items: list[tuple[str, str]]) -> None:
@@ -117,10 +127,11 @@ def lens() -> None:
     _part("lens", {}, "lens")
 
 
-def headline(ident: str, sentence: str, stats: list[tuple[str, str, str]]) -> None:
+def headline(ident: str, sentence: str, stats: list[tuple[str, str, str]], key: str = "headline",
+             small: bool = False) -> None:
     """`sentence` is HTML made of fixed wording and escaped figures."""
-    _part("headline", {"id": ident, "sentence": sentence,
-                       "stats": [{"label": a, "value": b, "note": c} for a, b, c in stats]}, "headline")
+    _part("headline", {"id": ident, "sentence": sentence, "small": small,
+                       "stats": [{"label": a, "value": b, "note": c} for a, b, c in stats]}, key)
 
 
 def axis(low: float, high: float, count: int = 6) -> list[float]:

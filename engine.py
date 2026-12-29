@@ -323,3 +323,123 @@ def price_from_ev_ebitda(multiple_: float, ebitda: float, net_debt: float, other
 
 def price_from_pe(multiple_: float, net_income: float, shares: float) -> float:
     return multiple_ * net_income / shares
+
+
+# --------------------------------------------------------------------------
+# Scenarios
+# --------------------------------------------------------------------------
+def weighted_value(values: list[float], weights: list[float]) -> float:
+    """Average of the scenario values, weighted by how likely each one is."""
+    total = sum(weights)
+    if total <= 0:
+        raise ValueError("Give at least one scenario some weight.")
+    return sum(v * w for v, w in zip(values, weights)) / total
+
+
+# --------------------------------------------------------------------------
+# Leveraged buyout
+# --------------------------------------------------------------------------
+@dataclass(frozen=True)
+class LboInputs:
+    price: float               # share price today
+    premium: float             # paid on top of it
+    shares: float
+    net_debt: float            # refinanced at entry
+    other_claims: float
+    ebitda: float
+    cash_flows: tuple[float, ...]   # before interest, one per year held
+    growth: float              # EBITDA growth a year
+    debt_multiple: float       # new debt / EBITDA
+    interest_rate: float
+    tax_rate: float
+    exit_multiple: float       # EV / EBITDA when sold
+    fees: float = 0.02         # share of the purchase value
+
+
+@dataclass(frozen=True)
+class Lbo:
+    entry_value: float
+    fees: float
+    debt: float
+    equity_in: float
+    net_debt_path: list[float]   # at entry, then each year end; negative means cash has built up
+    interest: list[float]
+    exit_ebitda: float
+    exit_value: float
+    equity_out: float
+    multiple_of_money: float | None
+    irr: float | None
+
+
+def lbo(i: LboInputs) -> Lbo:
+    """Buy with debt, use every year's spare cash to repay it, sell at the end.
+
+    Interest is charged on the opening balance, so nothing is circular.
+    """
+    entry = i.price * (1 + i.premium) * i.shares + i.net_debt + i.other_claims
+    fees = entry * i.fees
+    debt = i.debt_multiple * i.ebitda
+    equity_in = entry + fees - debt
+    path, interest = [debt], []
+    for flow in i.cash_flows:
+        charge = max(path[-1], 0.0) * i.interest_rate
+        interest.append(charge)
+        path.append(path[-1] + charge * (1 - i.tax_rate) - flow)
+    years = len(i.cash_flows)
+    exit_ebitda = i.ebitda * (1 + i.growth) ** years
+    exit_value = i.exit_multiple * exit_ebitda
+    equity_out = exit_value - path[-1]
+    money = irr = None
+    if equity_in > 0:
+        money = max(equity_out, 0.0) / equity_in
+        irr = money ** (1 / years) - 1 if money > 0 else -1.0
+    return Lbo(entry, fees, debt, equity_in, path, interest, exit_ebitda, exit_value, equity_out, money, irr)
+
+
+def lbo_price_for_return(i: LboInputs, target: float) -> float | None:
+    """Most a buyer could pay per share and still earn `target` a year.
+
+    Debt and the sale value don't depend on the price paid, so this needs no searching.
+    """
+    deal = lbo(i)
+    if deal.equity_out <= 0:
+        return None
+    equity = deal.equity_out / (1 + target) ** len(i.cash_flows)
+    entry = (equity + deal.debt) / (1 + i.fees)
+    price = (entry - i.net_debt - i.other_claims) / i.shares
+    return price if price > 0 else None
+
+
+# --------------------------------------------------------------------------
+# Banks and insurers: return on equity against price to book
+# --------------------------------------------------------------------------
+def justified_price_to_book(roe: float, cost_of_equity: float, growth: float) -> float:
+    """(ROE - growth) / (cost of equity - growth), from the dividend growth model."""
+    if growth >= cost_of_equity:
+        raise ValueError("Long-run growth must be below the cost of equity.")
+    return (roe - growth) / (cost_of_equity - growth)
+
+
+def implied_roe(price_to_book: float, cost_of_equity: float, growth: float) -> float:
+    """The return on equity, for ever, that today's price assumes."""
+    return price_to_book * (cost_of_equity - growth) + growth
+
+
+# --------------------------------------------------------------------------
+# Commodity prices
+# --------------------------------------------------------------------------
+def margin_at_commodity_price(margin: float, price: float, reference: float, elasticity: float) -> float:
+    """Cash margin when the commodity differs from the average behind `margin`.
+
+    elasticity 1.5 means a 10% higher price lifts cash flow by 15%.
+    """
+    return margin * (1 + elasticity * (price / reference - 1))
+
+
+def implied_commodity_price(margin: float, breakeven: float | None, reference: float,
+                            elasticity: float) -> float | None:
+    """The commodity price at which the DCF equals the share price."""
+    if breakeven is None or margin <= 0 or elasticity <= 0:
+        return None
+    price = reference * (1 + (breakeven / margin - 1) / elasticity)
+    return price if price > 0 else None

@@ -90,6 +90,10 @@ class Year:
     tax_rate: float = 0.25
     share_based_pay: float = 0.0
     interest_in_operating: bool = True
+    end: str = ""                        # period end, YYYY-MM-DD
+    debt: float | None = None
+    cash: float | None = None
+    shares_ratio: float | None = None    # shares then / shares now
 
 
 @dataclass
@@ -114,6 +118,7 @@ class Company:
     debt: float | None = None
     cash: float | None = None
     other_claims: float = 0.0
+    book_equity: float | None = None     # belonging to ordinary shareholders
     interest: float | None = None
     years: list[Year] = field(default_factory=list)   # oldest first
     low_52w: float | None = None
@@ -200,11 +205,13 @@ def _yahoo_json(path: str, **params) -> dict:
     raise DataError(f"Yahoo Finance refused the request ({problem}). Wait a minute and try again.")
 
 
-def _chart(symbol: str, span: str = "5d", interval: str = "1d") -> tuple[dict, dict[str, float]]:
+def _chart(symbol: str, span: str = "5d", interval: str = "1d",
+           with_dividends: bool = True) -> tuple[dict, dict[str, float]]:
     """(facts about the listing, {month 'YYYY-MM': closing price})."""
     result = _yahoo_json(f"/v8/finance/chart/{symbol}", range=span, interval=interval)["chart"]["result"][0]
     bars = result.get("indicators", {})
-    closes = ((bars.get("adjclose") or [{}])[0].get("adjclose") or (bars.get("quote") or [{}])[0].get("close") or [])
+    plain = (bars.get("quote") or [{}])[0].get("close") or []
+    closes = ((bars.get("adjclose") or [{}])[0].get("adjclose") or plain) if with_dividends else plain
     by_month = {}
     for stamp, close in zip(result.get("timestamp") or [], closes):
         if close:
@@ -218,7 +225,7 @@ _INCOME = ("TotalRevenue", "OperatingRevenue", "PretaxIncome", "TaxProvision", "
 _CASHFLOW = ("OperatingCashFlow", "CapitalExpenditure", "CapitalExpenditureReported", "StockBasedCompensation",
              "InterestPaidCFF", "InterestPaidCFO")
 _BALANCE = ("TotalDebt", "CashAndCashEquivalents", "CashCashEquivalentsAndShortTermInvestments",
-            "MinorityInterest", "PreferredStock", "OrdinarySharesNumber")
+            "MinorityInterest", "PreferredStock", "OrdinarySharesNumber", "CommonStockEquity", "StockholdersEquity")
 _TRAILING = ("TotalRevenue", "OperatingRevenue", "EBITDA", "NormalizedEBITDA", "EBIT", "ReconciledDepreciation",
              "NetIncomeCommonStockholders")
 # Yahoo now leaves some rows blank under their old names and fills these codes instead.
@@ -483,6 +490,47 @@ def _live_us_10y() -> float:
     return close / 100
 
 
+# --------------------------------------------------------------------------
+# Past prices and commodities
+# --------------------------------------------------------------------------
+@st.cache_data(ttl=ACCOUNTS_TTL, show_spinner=False)
+def monthly_prices(symbol: str) -> dict[str, float]:
+    """{month 'YYYY-MM': price at the end of it} for five years, in the main currency unit."""
+    if symbol == DEMO_TICKER:
+        return dict(DEMO_PRICES)
+    meta, prices = _chart(symbol, "5y", "1mo", with_dividends=False)
+    divisor = major_currency(meta.get("currency"))[1]
+    return {month: price / divisor for month, price in prices.items()}
+
+
+def months_after(day: str, months: int) -> str:
+    """'2025-02-28', 3 -> '2025-05'."""
+    number = int(day[:4]) * 12 + int(day[5:7]) - 1 + months
+    return f"{number // 12}-{number % 12 + 1:02d}"
+
+
+@dataclass(frozen=True)
+class Commodity:
+    name: str
+    symbol: str
+    unit: str
+    elasticity: float     # % change in cash flow for a 1% change in price. An estimate, not data.
+
+
+_OIL, _GOLD = ("Brent oil", "BZ=F", "a barrel"), ("Gold", "GC=F", "an ounce")
+_COMMODITIES = {
+    "oil & gas integrated": Commodity(*_OIL, 1.2),
+    "oil & gas e&p": Commodity(*_OIL, 2.0),
+    "gold": Commodity(*_GOLD, 2.0),
+    "copper": Commodity("Copper", "HG=F", "a pound", 2.0),
+    "silver": Commodity("Silver", "SI=F", "an ounce", 2.0),
+}
+
+
+def commodity_for(company: Company) -> Commodity | None:
+    return _COMMODITIES.get(company.industry.lower())
+
+
 def risk_free(currency: str) -> tuple[float, str]:
     """10-year government yield for the currency the accounts are in, with where it came from."""
     if currency == "USD":
@@ -525,6 +573,14 @@ def share_count(info: dict, price: float) -> float | None:
 
 def build_years(statements: dict, rate: float) -> list[Year]:
     income, cashflow = statements.get("income", {}), statements.get("cashflow", {})
+    balance = statements.get("balance", {})
+    counts = {p: row["OrdinarySharesNumber"] for table in (balance, statements.get("balance_q", {}))
+              for p, row in table.items() if row.get("OrdinarySharesNumber")}
+    latest_count = counts[max(counts)] if counts else None
+
+    def converted(value):
+        return None if value is None else value * rate
+
     years = []
     for period in sorted(set(income) | set(cashflow)):
         i, c = income.get(period, {}), cashflow.get(period, {})
@@ -549,6 +605,11 @@ def build_years(statements: dict, rate: float) -> list[Year]:
             tax_rate=min(max(tax_rate, 0.0), 0.40),
             share_based_pay=abs(c.get("StockBasedCompensation") or 0.0) * rate,
             interest_in_operating=not in_financing,
+            end=period,
+            debt=converted(balance.get(period, {}).get("TotalDebt")),
+            cash=converted(_first(balance.get(period, {}), "CashCashEquivalentsAndShortTermInvestments",
+                                  "CashAndCashEquivalents")),
+            shares_ratio=counts[period] / latest_count if period in counts else None,
         ))
     # Yahoo often includes a stale fifth column that is mostly blank.
     return [y for y in years if y.revenue is not None][-5:]
@@ -623,6 +684,7 @@ def build_company(ticker: str, info: dict, statements: dict, rate: float) -> Com
     company.debt = debt if debt is not None else accounts(info.get("totalDebt"))
     company.cash = cash if cash is not None else accounts(info.get("totalCash"))
     company.other_claims = sum(accounts(balance.get(k)) or 0.0 for k in ("MinorityInterest", "PreferredStock"))
+    company.book_equity = accounts(_first(balance, "CommonStockEquity", "StockholdersEquity"))
     company.interest = latest_year.interest or None
 
     if currency != report:
@@ -828,18 +890,21 @@ def load_peer(ticker: str, target_currency: str) -> Peer:
 # The made-up company: works with no connection at all
 # --------------------------------------------------------------------------
 DEMO_TICKER = "DEMO"
+DEMO_PRICES = {"2023-03": 4.40, "2024-03": 4.95, "2025-03": 5.20, "2026-03": 5.35}
 
 
 def demo_company() -> Company:
     m = 1_000_000
-    years = [Year(str(label), revenue * m, operating * m, capex * m, interest=0.0, share_based_pay=5 * m)
-             for label, revenue, operating, capex in
-             ((2022, 862, 126.2, 40), (2023, 906, 132.6, 42), (2024, 952, 139.2, 44), (2025, 1000, 146, 46))]
+    years = [Year(str(label), revenue * m, operating * m, capex * m, interest=0.0, share_based_pay=5 * m,
+                  end=f"{label}-12-31", debt=debt * m, cash=80 * m, shares_ratio=1.0)
+             for label, revenue, operating, capex, debt in
+             ((2022, 862, 126.2, 40, 440), (2023, 906, 132.6, 42, 420), (2024, 952, 139.2, 44, 400),
+              (2025, 1000, 146, 46, 380))]
     return Company(
         ticker=DEMO_TICKER, name="Harbour & Finch (made-up company)", exchange="Not a real listing",
         sector="Industrials", industry="Made-up industry", currency="GBP", report_currency="GBP",
         price=5.50, shares=200 * m, beta=1.0, market_cap=1100 * m,
-        revenue=1000 * m, ebitda=180 * m, net_income=80 * m, debt=380 * m, cash=80 * m,
+        revenue=1000 * m, ebitda=180 * m, net_income=80 * m, debt=380 * m, cash=80 * m, book_equity=620 * m,
         years=years, low_52w=4.60, high_52w=6.40, target_low=5.20, target_mean=6.30, target_high=7.40,
         analysts=6, is_demo=True,
         notes=["Every number for this company is invented, so the app can be tried without live data."],
