@@ -520,7 +520,8 @@ _MAJOR = ("reuters", "bloomberg", "financial times", "wall street journal", "ass
           "new york times", "marketwatch", "yahoo finance", "city am", "euronews", "business insider")
 # Mostly automated or stock-tip pieces, so they go last.
 _TIPS = ("motley fool", "zacks", "simply wall st", "insider monkey", "tikr", "24/7 wall st", "gurufocus", "benzinga",
-         "stockstory", "investor's business daily", "trefis", "barchart")
+         "stockstory", "investor's business daily", "trefis", "barchart",
+         "pr newswire", "business wire", "globenewswire", "accesswire", "newsfile")     # company press releases
 STORY_DAYS = 21
 
 
@@ -570,10 +571,15 @@ def stories(name: str, industry_key: str, rivals: tuple[str, ...]) -> tuple[list
 
     own = rank_stories(fetch(_search_name(name)), 5)
     skip = {re.sub(r"\W+", "", s.title.lower())[:60] for s in own}
-    raw = fetch(_TOPICS[industry_key]) if industry_key in _TOPICS else []
-    for rival in rivals:
-        raw = raw + fetch(_search_name(rival))
-    return own, rank_stories(raw, 6, skip), failed
+    searches = ([_TOPICS[industry_key]] if industry_key in _TOPICS else []) + [_search_name(r) for r in rivals]
+    # Two from each search at most, best ones first, so one busy company can't fill the list.
+    industry = []
+    ranked = [rank_stories(fetch(query), 2, skip) for query in searches]
+    for place in (0, 1):
+        for found in ranked:
+            if len(found) > place and found[place].title not in {s.title for s in industry}:
+                industry.append(found[place])
+    return own, industry[:6], failed
 
 
 # --------------------------------------------------------------------------
