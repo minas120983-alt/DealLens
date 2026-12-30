@@ -44,7 +44,7 @@ html { scroll-behavior: smooth; }
   color: var(--ice) !important; text-decoration: none !important; line-height: 2.8rem; }
 .brand img { width: 26px; height: 26px; transition: transform .5s var(--ease); }
 .brand:hover img { transform: rotate(-14deg) scale(1.08); }
-.links { display: flex; justify-content: flex-end; gap: 1.3rem; white-space: nowrap; line-height: 2.8rem; }
+.links { display: flex; justify-content: flex-end; gap: 1.15rem; white-space: nowrap; line-height: 2.8rem; }
 .links a { color: var(--ice) !important; text-decoration: none !important; font-size: .95rem; position: relative; }
 .links a::after { content: ""; position: absolute; left: 0; right: 0; bottom: .55rem; height: 1px;
   background: currentColor; transform: scaleX(0); transform-origin: left; transition: transform .3s var(--ease); }
@@ -96,7 +96,7 @@ html { scroll-behavior: smooth; }
   padding: 0; line-height: 1.1; }
 .section-head p { color: var(--mist); margin: 0; max-width: 30rem; }
 .st-key-fieldpanel, .st-key-controls, .st-key-curvepanel, .st-key-numbers, .st-key-further, .st-key-comparepanel,
-.st-key-watchpanel {
+.st-key-watchpanel, .st-key-newspanel, .st-key-viewpanel {
   background: var(--panel); border: 1px solid var(--line); border-radius: .9rem; padding: 1.2rem 1.35rem; }
 .st-key-valuation { margin-top: 1.6rem; }
 @media (min-width: 901px) {
@@ -144,6 +144,22 @@ button[data-variant="pills"]:hover p { color: #060914; }
   margin: 0 0 .5rem; padding: 0; }
 .page-title p { color: #b9cadf; margin: 0; max-width: 38rem; }
 
+/* ---- stories and your view ---------------------------------------------- */
+.stories { list-style: none; margin: .3rem 0 0 !important; padding: 0 !important; }
+.stories li { border-top: 1px solid var(--line); padding: .7rem 0 !important; margin: 0 !important; }
+.stories a { color: var(--ice) !important; text-decoration: none; line-height: 1.4; display: block; transition: color .25s; }
+.stories a:hover { color: var(--sky) !important; text-decoration: underline; text-underline-offset: 3px; }
+.stories span, .nostories, .more { color: var(--mist); font-size: .88rem; }
+.st-key-viewpanel [data-testid="stCheckbox"] :is(label, p, div) { white-space: normal !important; text-overflow: clip !important; overflow: visible; }
+.st-key-viewpanel [data-testid="stCode"] :is(pre, code, span) { font-family: 'DM Sans', 'DM Sans Ext', sans-serif !important; font-size: .98rem; line-height: 1.5; }
+.more a { color: var(--sky) !important; margin-left: .7rem; }
+.st-key-viewpanel [data-testid="stButtonGroup"] button { border-radius: 99px !important; margin: 0 .3rem 0 0 !important;
+  background: rgba(227, 253, 253, .05); border: 1px solid rgba(227, 253, 253, .3) !important; }
+.st-key-viewpanel [data-testid="stButtonGroup"] button:is([aria-checked="true"], [data-selected="true"], [data-selected]) {
+  background: var(--pale) !important; border-color: var(--pale) !important; }
+.st-key-viewpanel [data-testid="stButtonGroup"] button:is([aria-checked="true"], [data-selected="true"], [data-selected]) :is(p, span, div) {
+  color: #060914 !important; }
+
 /* ---- footer ------------------------------------------------------------ */
 .footer { margin: 5rem calc(50% - 50vw) 0; width: 100vw; padding: 3.2rem max(1.4rem, calc(50vw - 588px)) 2.6rem;
   background: linear-gradient(180deg, var(--night) 0, #0d1c3f 55%, #2b5797 100%); color: #d5e6f2;
@@ -169,7 +185,7 @@ button[data-variant="pills"]:hover p { color: #060914; }
 }
 
 /* ---- narrow screens ---------------------------------------------------- */
-@media (max-width: 1180px) {
+@media (max-width: 1240px) {
   .links { display: none; }
 }
 @media (max-width: 900px) {
@@ -181,7 +197,7 @@ button[data-variant="pills"]:hover p { color: #060914; }
   .company .price { font-size: 1.9rem; }
   .section-head { margin-top: 2.8rem; }
   .st-key-fieldpanel, .st-key-controls, .st-key-curvepanel, .st-key-numbers, .st-key-further, .st-key-comparepanel,
-  .st-key-watchpanel { padding: 1rem .85rem; }
+  .st-key-watchpanel, .st-key-newspanel, .st-key-viewpanel { padding: 1rem .85rem; }
   .footer { padding-left: 1rem; padding-right: 1rem; }
 }
 
