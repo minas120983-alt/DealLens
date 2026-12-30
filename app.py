@@ -12,6 +12,7 @@ import charts
 import data
 import engine
 import export
+import insight
 import tools
 import ui
 from assumptions import (FIGURES, SLIDERS, default_assumptions, discount_rate, figure_key, past_growth,
@@ -648,6 +649,7 @@ def workbench(raw: data.Company) -> None:
         ui.section("drivers", "What matters most", "The assumption to argue about first.")
         what_matters(company, inputs, result, money)
         go_further(view)
+    insight.view_section(view, insight.stories_section(view))
 
     with actions:
         action_row(view, raw)
@@ -750,8 +752,9 @@ def company_page(ticker: str, links) -> None:
     valued = data.dcf_block_reason(company) is None
     with links:
         ui.nav_links([("valuation", "Valuation")] +
-                     ([("prove", "Prove it wrong"), ("drivers", "What matters most"),
+                     ([("prove", "Prove it wrong"),
                       ("further", "Go further")] if valued else []) +
+                     [("news", "News"), ("view", "Your view")] +
                      [("numbers", "The numbers")])
     ui.company_header(company.name, meta, price, company.is_demo)
 

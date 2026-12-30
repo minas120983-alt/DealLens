@@ -14,6 +14,8 @@ and comparable companies), and runs the DCF backwards to find the growth the cur
 - Banks and insurers valued on return on equity against price to book
 - Oil, gold, copper and silver producers: the commodity price the shares assume
 - Compare two companies, a watchlist ranked by how much growth each price assumes, and links that save your view
+- Today's stories on the company and its industry, larger news organisations first
+- "Your view": pick a side, tick the evidence, and get a pitch that quotes the numbers and says what would change your mind
 - Excel model with live formulas, and a one-page PDF
 - Handles pence quoting, accounts in a different currency, US receipts, banks, insurers and REITs
 - A made-up demo company that works with no connection
@@ -50,6 +52,7 @@ Needs Python 3.10 or newer.
 | `ui.py`, `assets/` | The look and the animations: styles, valuation bars, rolling figures, front-page lens |
 | `tools.py` | Scenarios, buyout, look-back test, commodity prices, banks, comparing, the watchlist and links |
 | `assumptions.py`, `formats.py` | Starting assumptions and typed figures; how money and percentages are written |
+| `insight.py` | Stories, evidence for and against, and the pitch |
 | `export.py` | The Excel model and the PDF |
 | `static/` | The DM Sans font (SIL Open Font License, included) |
 | `engine.py` | Finance formulas only, no data calls |

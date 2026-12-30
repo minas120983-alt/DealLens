@@ -491,6 +491,92 @@ def _live_us_10y() -> float:
 
 
 # --------------------------------------------------------------------------
+# Stories
+# --------------------------------------------------------------------------
+@dataclass(frozen=True)
+class Story:
+    title: str
+    publisher: str
+    link: str
+    published: int      # seconds since 1970
+
+    @property
+    def day(self) -> str:
+        return f"{datetime.datetime.fromtimestamp(self.published, datetime.timezone.utc):%d %B %Y}".lstrip("0")
+
+
+# Extra search words for an industry, beside its companies' names. Yahoo matches few general topics,
+# so only words that were seen to return recent stories are here.
+_TOPICS = {
+    "grocery-stores": "grocery", "software-infrastructure": "software", "software-application": "software",
+    "semiconductors": "semiconductors", "oil-gas-integrated": "crude oil", "oil-gas-e-p": "crude oil",
+    "drug-manufacturers-general": "pharma", "banks-diversified": "banks", "banks-regional": "banks",
+    "telecom-services": "telecom", "auto-manufacturers": "auto", "aerospace-defense": "defense", "airlines": "airlines",
+    "other-industrial-metals-mining": "mining", "copper": "copper", "gold": "gold", "luxury-goods": "luxury",
+    "restaurants": "restaurant", "insurance-life": "insurance", "tobacco": "tobacco",
+}
+_MAJOR = ("reuters", "bloomberg", "financial times", "wall street journal", "associated press", "ap finance", "cnbc",
+          "bbc", "guardian", "telegraph", "economist", "barrons", "barron's", "fortune", "sky news", "the times",
+          "new york times", "marketwatch", "yahoo finance", "city am", "euronews", "business insider")
+# Mostly automated or stock-tip pieces, so they go last.
+_TIPS = ("motley fool", "zacks", "simply wall st", "insider monkey", "tikr", "24/7 wall st", "gurufocus", "benzinga",
+         "stockstory", "investor's business daily", "trefis", "barchart")
+STORY_DAYS = 21
+
+
+def _search_name(name: str) -> str:
+    """'J Sainsbury plc' -> 'J Sainsbury': the search finds more without the legal ending."""
+    short = re.sub(r"([\s,]+(group|plc|p\.l\.c|inc|incorporated|corp|corporation|company|co|ltd|limited|n\.?v|s\.?a|ag|se|spa)\.?)+$",
+                   "", name.strip(), flags=re.I)
+    return re.sub(r"^the\s+", "", short, flags=re.I) or name
+
+
+def rank_stories(raw: list[dict], limit: int, skip: set[str] = frozenset()) -> list[Story]:
+    """Recent stories, large news organisations first, each one once."""
+    now, seen, kept = time.time(), set(skip), []
+    for item in raw:
+        title, link, when = item.get("title"), str(item.get("link") or ""), _number(item.get("providerPublishTime"))
+        if not title or title.startswith("BC-") or not link.startswith("https://") or not when or not 0 <= now - when + 3600 <= STORY_DAYS * 86400:
+            continue
+        key = re.sub(r"\W+", "", title.lower())[:60]
+        if key in seen:
+            continue
+        seen.add(key)
+        publisher = str(item.get("publisher") or "Unknown")
+        low = publisher.lower()
+        # Being a large organisation is worth a week of freshness.
+        score = (now - when) / 86400 - 7 * any(m in low for m in _MAJOR) + 10 * any(t in low for t in _TIPS)
+        kept.append((score, Story(str(title), publisher, link, int(when))))
+    return [story for _, story in sorted(kept, key=lambda pair: pair[0])[:limit]]
+
+
+@st.cache_data(ttl=PRICE_TTL, show_spinner=False)
+def _news(query: str) -> list[dict]:
+    return _yahoo_json("/v1/finance/search", q=query, quotesCount=0, newsCount=25).get("news") or []
+
+
+@st.cache_data(ttl=PRICE_TTL, show_spinner=False)
+def stories(name: str, industry_key: str, rivals: tuple[str, ...]) -> tuple[list[Story], list[Story], bool]:
+    """(about the company, about its industry, whether anything failed)."""
+    failed = False
+
+    def fetch(query):
+        nonlocal failed
+        try:
+            return _news(query)
+        except Exception:
+            failed = True
+            return []
+
+    own = rank_stories(fetch(_search_name(name)), 5)
+    skip = {re.sub(r"\W+", "", s.title.lower())[:60] for s in own}
+    raw = fetch(_TOPICS[industry_key]) if industry_key in _TOPICS else []
+    for rival in rivals:
+        raw = raw + fetch(_search_name(rival))
+    return own, rank_stories(raw, 6, skip), failed
+
+
+# --------------------------------------------------------------------------
 # Past prices and commodities
 # --------------------------------------------------------------------------
 @st.cache_data(ttl=ACCOUNTS_TTL, show_spinner=False)

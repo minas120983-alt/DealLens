@@ -9,6 +9,7 @@ from types import SimpleNamespace
 
 import data
 import engine
+import insight
 from formats import pct, symbol
 
 FONT = Path(__file__).resolve().parent / "static" / "dm-sans-latin-wght-normal.woff2"
@@ -578,7 +579,14 @@ def pdf_page(v: SimpleNamespace, verdict: str, stats: list[tuple[str, str, str]]
         weighted = engine.weighted_value([k.value for k in v.cases], [k.weight for k in v.cases])
         rows = [(f"{k.name}: growth {pct(k.growth)}, margin {pct(k.margin)}", f"{k.weight:.0%} likely", money(k.value))
                 for k in v.cases] + [("Weighted value", "", money(weighted))]
-        table(left, y, right - left, "Three scenarios", None, rows, (0, .75, 1))
+        y = table(left, y, right - left, "Three scenarios", None, rows, (0, .75, 1)) - 18
+    stance, note = insight.saved_view(c.ticker)
+    if stance:
+        text(left, y, f"My view: {stance}", 12, "DLB", navy); y -= 16
+        for row in simpleSplit(plain(" ".join(note.split())), "DL", 9.5, right - left):
+            if y < 60:
+                break
+            text(left, y, row, 9.5); y -= 13
     source = "Every figure is invented." if c.is_demo else "Figures: Yahoo Finance, which can be late or wrong."
     page.setStrokeColor(line); page.line(left, 50, right, 50)
     text(left, 36, f"Made with DealLens. {source}", 8.5, colour=grey)
