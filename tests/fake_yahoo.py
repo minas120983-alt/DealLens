@@ -149,6 +149,16 @@ def public_reply(path, **params):
         if symbol not in _PUBLIC:
             raise data.NotFound("no such listing")
         return {"chart": {"result": [{"meta": _PUBLIC[symbol][0]}]}}
+    if "/search" in path and "newsCount" in params and params["newsCount"]:
+        now = int(pd.Timestamp.now("UTC").timestamp())
+        if "Cashburn" in params["q"]:
+            raise data.DataError("refused")
+        return {"news": [
+            {"title": f"{params['q']} tip", "publisher": "Motley Fool", "link": "https://example.com/tip", "providerPublishTime": now - 3600},
+            {"title": f"{params['q']} makes <b>news</b>", "publisher": "Reuters", "link": "https://example.com/a", "providerPublishTime": now - 7200},
+            {"title": "Shared story", "publisher": "Small Site", "link": "https://example.com/b", "providerPublishTime": now - 9000},
+            {"title": "Old story", "publisher": "Reuters", "link": "https://example.com/c", "providerPublishTime": now - 90 * 86400},
+            {"title": "Bad link", "publisher": "Reuters", "link": "javascript:alert(1)", "providerPublishTime": now}]}
     if "/search" in path:
         return {"quotes": [{"symbol": s, "longname": v[0]["longName"], "industry": v[1], "quoteType": "EQUITY"}
                            for s, v in _PUBLIC.items() if s == params["q"]]}

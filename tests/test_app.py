@@ -89,7 +89,7 @@ def test_typed_figures_override_downloaded_ones():
 def test_live_company_loads_with_peers():
     app = open_app("ACME")
     assert "Acme Test Machines" in page_text(app)
-    assert len(app.multiselect[0].value) == 5
+    assert len(app.multiselect(key="ACME|peerbox").value) == 5
 
 
 def test_search_opens_the_best_match():
@@ -184,7 +184,7 @@ def test_untouched_figures_follow_new_downloads(monkeypatch):
 
 def test_changing_peers_reruns_cleanly():
     app = open_app("ACME")
-    app.multiselect[0].set_value(["PEER1", "PEER2"]).run()
+    app.multiselect(key="ACME|peerbox").set_value(["PEER1", "PEER2"]).run()
     assert not app.exception
     assert "fewer than 3 usable peers" in page_text(app)
 
