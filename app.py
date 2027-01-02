@@ -13,6 +13,7 @@ import data
 import engine
 import export
 import insight
+import method
 import simulate
 import tools
 import ui
@@ -348,7 +349,7 @@ def forecast_tab(company, inputs, result, subtract_pay, money, big) -> None:
               (f"Present value of everything after (grows {pct(inputs.terminal_growth)} a year)",
                big(result.pv_terminal)),
               ("Enterprise value", big(result.enterprise_value)),
-              ("Less debt, net of cash", big(inputs.net_debt)),
+              ("Less debt without leases, net of cash", big(inputs.net_debt)),
               ("Less minority interests and preferred shares", big(inputs.other_claims)),
               ("Value to shareholders", big(result.equity_value)),
               ("Shares", f"{inputs.shares / 1e6:,.1f}m"),
@@ -416,7 +417,7 @@ def pdf_for(view) -> bytes:
     figures = [("Market value", view.big(company.market_cap)), ("Revenue, last 12 months", view.big(company.revenue)),
                ("EBITDA, last 12 months", view.big(company.ebitda)), ("Net profit, last 12 months", view.big(company.net_income)),
                ("Debt", view.big(company.debt)), ("Cash", view.big(company.cash))]
-    if view.result is not None:
+    if view.result is not None and view.choice.key == "cash":
         i, price, value = view.inputs, company.price, view.result.value_per_share
         gap = value / price - 1
         look = "cheap" if gap > 0.10 else "expensive" if gap < -0.10 else "close to fairly priced"
@@ -441,9 +442,23 @@ def pdf_for(view) -> bytes:
                  ("Discount rate", pct(i.wacc), limit(engine.breakeven_wacc(price, i), other)),
                  ("Long-run growth", pct(i.terminal_growth), limit(engine.breakeven_terminal_growth(price, i), side))]
         return export.pdf_page(view, verdict, stats, proof, figures)
+    return pdf_without_cash_flows(view, figures)
+
+
+def pdf_without_cash_flows(view, figures) -> bytes:
+    company, money, choice = view.company, view.money, view.choice
     own, peers = view.analysis["own_pe"], view.analysis["stats_pe"]
     multiples = [("Price to profit", "n/a" if own is None else f"{own:.1f}x", ""),
                  ("Similar companies, median", "n/a" if not peers else f"{peers.median:.1f}x", "")]
+    if choice.key in method.RATIOS and choice.values.get(choice.key):
+        low, value, high = choice.values[choice.key]
+        gap = value / company.price - 1
+        verdict = (f"Similar companies sell for {choice.multiple:.1f} times {method.RATIOS[choice.key][1]}. On that, a share is "
+                   f"worth {money(value)}, against {money(company.price)} today.")
+        stats = [("Value per share", money(value), f"{abs(gap):.0%} {'above' if gap >= 0 else 'below'} today's price"),
+                 ("Likely range", f"{money(low)} to {money(high)}", "middle half of similar companies"),
+                 ("Market value", view.big(company.market_cap), "")]
+        return export.pdf_page(view, verdict, stats + multiples, [], figures)
     bank = view.bank
     if bank is not None:
         gap = bank.value / company.price - 1
@@ -513,26 +528,47 @@ def workbench(raw: data.Company) -> None:
         inputs = engine.Inputs(
             revenue=company.revenue, margin=values["margin"] / 100, growth=values["growth"] / 100,
             wacc=values["wacc"] / 100, terminal_growth=min(values["terminal"], values["wacc"] - 1) / 100,
-            net_debt=company.debt - company.cash, shares=company.shares, other_claims=company.other_claims,
+            net_debt=data.debt_without_leases(company) - company.cash, shares=company.shares, other_claims=company.other_claims,
             fade_years=fade)
         if inputs.margin > 0:
             result = engine.dcf(inputs)
             implied = engine.implied_growth(company.price, inputs)
 
-    # ---- headline, shown before the slower downloads of similar companies ----
-    above = st.container()
-    if result is not None:
-        headline(company, inputs, result, implied, money)
-    elif dcf_on:
+    # ---- headline. A cash flow one can show before the slower downloads of similar companies ----
+    above, explained = st.container(), st.container()
+    asked = st.session_state.get(f"{ticker}|method") or method.preferred(company, subtract_pay)[0][0]
+    early = asked == "cash" and result is not None and result.value_per_share > 0
+
+    def cash_headline():
+        if result is not None:
+            headline(company, inputs, result, implied, money)
+            return
         ui.headline(ticker, "Free cash flow has not been positive here, so there is nothing to value yet. "
                     "<b>Set the cash margin you think the business can reach.</b>" if not history_missing else
                     "The cash flow history is missing. <b>Set a cash margin</b> (free cash flow as a share of "
                     "revenue) to run the valuation.", [])
+
+    if early:
+        with above:
+            cash_headline()
     actions = st.container(key="actions", horizontal=True, vertical_alignment="center")
     peers, problems = load_peers(company)
     analysis = peer_analysis(company, peers)
     bank = tools.bank_value(company, wacc)
-    if bank is not None:
+    view = SimpleNamespace(company=company, inputs=inputs, result=result, implied=implied, wacc=wacc, peers=peers,
+                           analysis=analysis, money=money, big=big, bank=bank, deal=None, cases=[], field=[])
+    choice = view.choice = method.choose(view, peers, dcf_on, subtract_pay)
+    by_cash, by_peers = choice.key == "cash" and dcf_on, choice.key in method.RATIOS and bool(choice.values.get(choice.key))
+    with explained:
+        method.panel(view, choice)
+    if by_cash and not early:
+        with above:
+            cash_headline()
+    if by_peers:
+        view.multiple = tools.multiple_in_use(company, choice)
+        with above:
+            method.headline(view, choice)
+    elif bank is not None and not by_cash:
         gap = bank.value / company.price - 1
         with above:
             ui.headline(ticker, f"At <b>{html.escape(money(company.price))}</b>, the market is betting on a return on "
@@ -544,28 +580,13 @@ def workbench(raw: data.Company) -> None:
                             ("Price to profit", "n/a" if analysis["own_pe"] is None else f"{analysis['own_pe']:.1f}x",
                              "n/a for peers" if not analysis["stats_pe"] else
                              f"similar companies: {analysis['stats_pe'].median:.1f}x")])
-    elif not dcf_on:
-        stats, own = analysis["stats_pe"], analysis["own_pe"]
-        if stats and own:
-            relation = "a higher" if own > stats.median * 1.1 else "a lower" if own < stats.median * 0.9 \
-                else "about the same"
-            join = "than" if relation != "about the same" else "as"
-            with above:
-                ui.headline(ticker, f"At <b>{html.escape(money(company.price))}</b>, the shares trade on "
-                            f"<b>{own:.1f} times</b> profit, {relation} multiple {join} similar companies at "
-                            f"<b>{stats.median:.1f} times</b>.", [])
-    if not dcf_on:
-        instead = "It is valued on its return on equity instead." if bank is not None else \
-            "Use the comparison with similar companies instead."
-        st.info(f"**No cash flow valuation for this company.** {blocked} {instead}")
 
     # ---- chart and assumptions ------------------------------------------
     ui.anchor("valuation")
     with st.container(key="valuation"):
-        chart_area, controls = st.columns([2.25, 1], gap="medium") if dcf_on or bank is not None \
-            else (st.container(), None)
+        chart_area, controls = st.columns([2.25, 1], gap="medium")
 
-    if dcf_on:
+    if by_cash:
         with controls, st.container(key="controls"):
             if result is not None:
                 value = max(result.value_per_share, 0)
@@ -592,6 +613,14 @@ def workbench(raw: data.Company) -> None:
                           on_change=reset_sliders, args=(ticker, ("margin",)))
                 st.toggle("Show analyst price targets", key=f"{ticker}|targets")
 
+    elif by_peers:
+        with controls, st.container(key="controls"):
+            worth = method.per_share(company, choice.key, view.multiple) or 0.0
+            gap = worth / company.price - 1
+            ui.readout(ticker, money(max(worth, 0.0)), f"{abs(gap):.0%} {'above' if gap >= 0 else 'below'} {money(company.price)}",
+                       "up" if gap > 0.10 else "down" if gap < -0.10 else "flat")
+            ui.panel_title("Your assumption")
+            tools.multiple_control(company, choice)
     elif bank is not None:
         with controls, st.container(key="controls"):
             gap = bank.value / company.price - 1
@@ -601,8 +630,6 @@ def workbench(raw: data.Company) -> None:
             ui.panel_title("Your assumptions")
             tools.bank_controls(company, wacc)
 
-    view = SimpleNamespace(company=company, inputs=inputs, result=result, implied=implied, wacc=wacc, peers=peers,
-                           analysis=analysis, money=money, big=big, bank=bank, deal=None, cases=[], field=[])
     if result is not None:
         view.deal = tools.lbo_inputs(view)
         view.cases = tools.scenarios(ticker, inputs)
@@ -610,7 +637,7 @@ def workbench(raw: data.Company) -> None:
     with chart_area, st.container(key="fieldpanel"):
         ui.panel_title("What a share is worth, method by method")
         bars = []
-        if result is not None:
+        if result is not None and by_cash:
             low, high = engine.dcf_range(inputs)
             bars.append(("Cash flow value (DCF)", low, result.value_per_share, high, "dcf",
                          "Discounted cash flow", "Discount rate ±1 point, long-run growth ±0.5 points"))
@@ -619,10 +646,14 @@ def workbench(raw: data.Company) -> None:
             if implied_prices:
                 bars.append((label, *implied_prices, "peers", "Similar companies",
                              "Middle half of peers, mark at the median"))
+        if choice.key in ("sales", "assets") and by_peers:
+            low, mid, high = choice.values[choice.key]
+            bars.append((method.NAMES[choice.key].replace("Similar companies, by", "Peers,"), low, mid, high, "peers",
+                         "Similar companies", "Middle half of peers, mark at the median"))
         if bank is not None:
             bars.append(("Return on equity", bank.low, bank.value, bank.high, "dcf", "Price to book it deserves",
                          "Cost of equity ±1 point"))
-        buyer = tools.lbo_range(view.deal)
+        buyer = tools.lbo_range(view.deal) if by_cash else None
         if buyer:
             bars.append(("Buyout (LBO)", *buyer, "deal", "Most a buyer could pay",
                          "For returns of 25%, 20% and 15% a year"))
@@ -644,13 +675,13 @@ def workbench(raw: data.Company) -> None:
             st.info("Not enough data for a valuation range yet. Add comparable companies or missing figures below.")
 
     # ---- the bet, tested -------------------------------------------------
-    if result is not None:
+    if result is not None and by_cash:
         ui.section("prove", "Prove it wrong", "Where your view stops holding, one assumption at a time.")
         prove_wrong(company, inputs, result, implied, wacc, money)
         ui.section("drivers", "What matters most", "The assumption to argue about first.")
         what_matters(company, inputs, result, money)
     simulate.section(view)
-    if result is not None:
+    if result is not None and by_cash:
         go_further(view)
     stories = insight.stories_section(view)
     if insight.SHOW_VIEW:
@@ -678,7 +709,7 @@ def workbench(raw: data.Company) -> None:
 # --------------------------------------------------------------------------
 def search_box() -> None:
     st.text_input("Search for a listed company", key="query", on_change=run_search,
-                  placeholder="Company name or ticker, then Enter", label_visibility="collapsed")
+                  placeholder="Company name or ticker", label_visibility="collapsed")
     if st.session_state.get("search_message"):
         st.warning(md(st.session_state["search_message"]))
 
@@ -754,12 +785,9 @@ def company_page(ticker: str, links) -> None:
         "" if company.is_demo else f"{company.ticker} on {company.exchange}".strip(),
         company.exchange if company.is_demo else company.industry) if part)
     price = "n/a" if company.price is None else money(company.price)
-    valued = data.dcf_block_reason(company) is None
     with links:
         ui.nav_links([("valuation", "Valuation")] +
-                     ([("prove", "Prove it wrong")] if valued else []) +
-                     ([("futures", "10,000 futures")] if valued or data.is_lender(company) else []) +
-                     ([("further", "Go further")] if valued else []) +
+                     [("prove", "Prove it wrong"), ("futures", "10,000 futures"), ("further", "Go further")] +
                      [("news", "News")] + ([("view", "Your view")] if insight.SHOW_VIEW else []) +
                      [("numbers", "The numbers")])
     ui.company_header(company.name, meta, price, company.is_demo)

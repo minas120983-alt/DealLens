@@ -14,6 +14,7 @@ import charts
 import data
 import engine
 import insight
+import method
 import ui
 from assumptions import (FIGURES, SLIDERS, default_assumptions, discount_rate, figure_key, past_growth, slider_key,
                          with_overrides, yearly_cash_flows)
@@ -124,7 +125,9 @@ def lbo_inputs(v: SimpleNamespace) -> engine.LboInputs | None:
     d = lbo_defaults(v)
     k = {name: kept(f"{c.ticker}|lbo|{name}", default) for name, default in d.items()}
     return engine.LboInputs(
-        price=c.price, premium=k["premium"] / 100, shares=c.shares, net_debt=v.inputs.net_debt,
+        price=c.price, premium=k["premium"] / 100, shares=c.shares,
+        # International EBITDA is before rent, so the rent still owed has to count as debt here.
+        net_debt=c.debt - c.cash if data.follows_ifrs(c.ticker) else v.inputs.net_debt,
         other_claims=c.other_claims, ebitda=c.ebitda, cash_flows=tuple(v.result.cash_flows[:5]),
         growth=v.inputs.growth, debt_multiple=k["debt"], interest_rate=k["rate"] / 100, tax_rate=v.wacc.tax_rate,
         exit_multiple=k["exit"])
@@ -231,7 +234,7 @@ def look_back(v: SimpleNamespace, prices: dict[str, float]) -> LookBack | str:
         return f"Cash flow was negative in {first.label}, so the price then can't be turned into a growth rate."
     ratio = first.shares_ratio
     assumed = ratio is None or not 0.5 < ratio < 2     # a split, or no count: use today's
-    then = replace(v.inputs, revenue=first.revenue, margin=flows[0] / revenues[0], net_debt=first.debt - first.cash,
+    then = replace(v.inputs, revenue=first.revenue, margin=flows[0] / revenues[0], net_debt=first.debt - min(first.leases, 0.9 * first.debt) - first.cash,
                    shares=c.shares * (1.0 if assumed else ratio))
     implied = engine.implied_growth(price, then)
     if implied is None:
@@ -389,6 +392,20 @@ def bank_controls(company: data.Company, wacc: engine.Wacc) -> None:
 
 
 # --------------------------------------------------------------------------
+# Valued against similar companies: the one thing to argue about is the multiple
+# --------------------------------------------------------------------------
+def multiple_in_use(company: data.Company, choice) -> float:
+    return kept(f"{company.ticker}|multiple|{choice.key}", round(choice.multiple, 1))
+
+
+def multiple_control(company: data.Company, choice) -> None:
+    start = round(choice.multiple, 1)
+    kept_slider(f"{method.RATIOS[choice.key][0]} it deserves", f"{company.ticker}|multiple|{choice.key}", start,
+                0.0, round(max(start * 2.5, 1.0), 1), 0.1, "%.1fx",
+                "Starts at the middle of similar companies. Move it up if this one is better than them, down if worse.")
+
+
+# --------------------------------------------------------------------------
 # Sharing: the whole view in one link
 # --------------------------------------------------------------------------
 LINK_NAMES = {"growth": "g", "margin": "m", "wacc": "r", "terminal": "lt"}
@@ -408,6 +425,8 @@ def link_params(v: SimpleNamespace, raw: data.Company) -> dict[str, str]:
         typed = st.session_state.get(key)
         if typed is not None and typed != st.session_state.get(f"{key}|seed"):
             out[f"x_{name}"] = f"{typed:.10g}"
+    if v.choice.key != v.choice.best:
+        out["by"] = v.choice.key
     note = insight.saved_note(ticker).strip()
     if note:
         out["n"] = note
@@ -422,6 +441,8 @@ def read_link(ticker: str) -> None:
     if st.session_state.get(flag):
         return
     st.session_state[flag] = True
+    if st.query_params.get("by") in method.NAMES:
+        st.session_state[f"{ticker}|method"] = st.query_params["by"]
     limits = {"growth": (-10, 60), "margin": (0, 100), "wacc": (3, 30), "terminal": (0, 4)}
 
     def number(name):
@@ -502,8 +523,10 @@ def snapshot(raw: data.Company) -> Snapshot:
     if None in (company.price, company.shares, company.revenue, company.debt, company.cash):
         out.reason = "Yahoo is missing some figures"
         return out
-    net_debt = company.debt - company.cash
-    out.ev_ebitda = engine.multiple(company.market_cap + net_debt + company.other_claims, company.ebitda)
+    out.ev_ebitda = engine.multiple(company.market_cap + company.debt - company.cash + company.other_claims, company.ebitda)
+    net_debt = data.debt_without_leases(company) - company.cash
+    if method.preferred(company)[0][0] != "cash":
+        out.reason = "Better valued against similar companies"
     defaults = default_assumptions(company, st.session_state.get(f"{company.ticker}|sbc", False))
     s = {name: st.session_state.get(slider_key(company.ticker, name), defaults[name]) for name in SLIDERS}
     if s["margin"] <= 0:

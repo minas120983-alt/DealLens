@@ -94,6 +94,8 @@ class Year:
     debt: float | None = None
     cash: float | None = None
     shares_ratio: float | None = None    # shares then / shares now
+    leases: float = 0.0                  # rent still owed, part of debt
+    lease_paid: float = 0.0              # rent left out of operating cash flow (international accounts)
 
 
 @dataclass
@@ -120,6 +122,7 @@ class Company:
     other_claims: float = 0.0
     book_equity: float | None = None     # belonging to ordinary shareholders
     interest: float | None = None
+    leases: float = 0.0                  # rent still owed, part of debt
     years: list[Year] = field(default_factory=list)   # oldest first
     low_52w: float | None = None
     high_52w: float | None = None
@@ -139,6 +142,26 @@ class Peer:
     enterprise_value: float | None = None
     ebitda: float | None = None
     net_income: float | None = None
+    revenue: float | None = None
+    book_equity: float | None = None
+
+
+# The share index each listing is measured against. A UK share compared with US shares looks safer than it is.
+HOME_INDEX = {"L": ("^FTAS", "UK"), "DE": ("^GDAXI", "German"), "F": ("^GDAXI", "German"), "PA": ("^FCHI", "French"),
+              "AS": ("^AEX", "Dutch"), "MI": ("FTSEMIB.MI", "Italian"), "MC": ("^IBEX", "Spanish"), "SW": ("^SSMI", "Swiss"),
+              "ST": ("^OMX", "Swedish"), "TO": ("^GSPTSE", "Canadian"), "AX": ("^AXJO", "Australian"),
+              "HK": ("^HSI", "Hong Kong"), "NS": ("^NSEI", "Indian"), "BO": ("^BSESN", "Indian"), "T": ("^N225", "Japanese"),
+              "HE": ("^OMXH25", "Finnish"), "BR": ("^BFX", "Belgian"), "SI": ("^STI", "Singapore")}
+
+
+def follows_ifrs(ticker: str) -> bool:
+    """International accounts leave most rent out of operating cash flow. US and Japanese ones mostly don't."""
+    return suffix_of(ticker) in REGION_BY_SUFFIX and suffix_of(ticker) not in ("", "T")
+
+
+def debt_without_leases(company: Company) -> float | None:
+    """For cash flow valuations: rent is already taken out of the cash flow, so it must not count as debt too."""
+    return None if company.debt is None else company.debt - min(max(company.leases, 0.0), 0.9 * max(company.debt, 0.0))
 
 
 def dcf_block_reason(company: Company) -> str | None:
@@ -225,7 +248,8 @@ _INCOME = ("TotalRevenue", "OperatingRevenue", "PretaxIncome", "TaxProvision", "
 _CASHFLOW = ("OperatingCashFlow", "CapitalExpenditure", "CapitalExpenditureReported", "StockBasedCompensation",
              "InterestPaidCFF", "InterestPaidCFO")
 _BALANCE = ("TotalDebt", "CashAndCashEquivalents", "CashCashEquivalentsAndShortTermInvestments",
-            "MinorityInterest", "PreferredStock", "OrdinarySharesNumber", "CommonStockEquity", "StockholdersEquity")
+            "MinorityInterest", "PreferredStock", "OrdinarySharesNumber", "CommonStockEquity", "StockholdersEquity",
+            "CapitalLeaseObligations", "CurrentCapitalLeaseObligation")
 _TRAILING = ("TotalRevenue", "OperatingRevenue", "EBITDA", "NormalizedEBITDA", "EBIT", "ReconciledDepreciation",
              "NetIncomeCommonStockholders")
 # Yahoo now leaves some rows blank under their old names and fills these codes instead.
@@ -294,10 +318,15 @@ def _public_statements(ticker: str) -> dict:
             "balance": table("annual", _BALANCE), "balance_q": table("quarterly", _BALANCE)}
 
 
+@st.cache_data(ttl=ACCOUNTS_TTL, show_spinner=False)
+def _index_months(symbol: str) -> dict[str, float]:
+    return _chart(symbol, "5y", "1mo")[1]
+
+
 def _measured_beta(ticker: str) -> float | None:
-    """Five years of monthly moves against the S&P 500, which is how Yahoo defines beta."""
+    """Five years of monthly moves against the share's home market."""
     try:
-        own, market = _chart(ticker, "5y", "1mo")[1], _chart("^GSPC", "5y", "1mo")[1]
+        own, market = _chart(ticker, "5y", "1mo")[1], _index_months(HOME_INDEX.get(suffix_of(ticker), ("^GSPC", ""))[0])
     except Exception:
         return None
     months = sorted(set(own) & set(market))
@@ -355,6 +384,7 @@ def _public_info(ticker: str) -> dict:
     info["financialCurrency"] = latest("annualTotalRevenue", "quarterlyTotalDebt", "annualTotalDebt",
                                        "annualNetIncomeCommonStockholders")[2] or currency
     info["totalDebt"] = latest("quarterlyTotalDebt", "annualTotalDebt")[1]
+    info["bookEquity"] = latest("quarterlyCommonStockEquity", "annualCommonStockEquity")[1]
     cash = "CashCashEquivalentsAndShortTermInvestments"
     info["totalCash"] = (latest(f"quarterly{cash}", f"annual{cash}")[1]
                          or latest("quarterlyCashAndCashEquivalents", "annualCashAndCashEquivalents")[1])
@@ -527,7 +557,7 @@ STORY_DAYS = 21
 
 def _search_name(name: str) -> str:
     """'J Sainsbury plc' -> 'J Sainsbury': the search finds more without the legal ending."""
-    short = re.sub(r"([\s,]+(group|plc|p\.l\.c|inc|incorporated|corp|corporation|company|co|ltd|limited|n\.?v|s\.?a|ag|se|spa)\.?)+$",
+    short = re.sub(r"([\s,]+(public limited|public|group|plc|p\.l\.c|inc|incorporated|corp|corporation|company|co|ltd|limited|n\.?v|s\.?a|ag|se|spa)\.?)+$",
                    "", name.strip(), flags=re.I)
     return re.sub(r"^the\s+", "", short, flags=re.I) or name
 
@@ -663,7 +693,11 @@ def share_count(info: dict, price: float) -> float | None:
     return stated or from_cap
 
 
-def build_years(statements: dict, rate: float) -> list[Year]:
+def _leases(row: dict) -> float:
+    return max(row.get("CapitalLeaseObligations") or 0.0, 0.0)
+
+
+def build_years(statements: dict, rate: float, ifrs: bool = False) -> list[Year]:
     income, cashflow = statements.get("income", {}), statements.get("cashflow", {})
     balance = statements.get("balance", {})
     counts = {p: row["OrdinarySharesNumber"] for table in (balance, statements.get("balance_q", {}))
@@ -702,6 +736,9 @@ def build_years(statements: dict, rate: float) -> list[Year]:
             cash=converted(_first(balance.get(period, {}), "CashCashEquivalentsAndShortTermInvestments",
                                   "CashAndCashEquivalents")),
             shares_ratio=counts[period] / latest_count if period in counts else None,
+            leases=_leases(balance.get(period, {})) * rate,
+            # Rent due within a year stands in for rent paid, which Yahoo doesn't separate.
+            lease_paid=max(balance.get(period, {}).get("CurrentCapitalLeaseObligation") or 0.0, 0.0) * rate if ifrs else 0.0,
         ))
     # Yahoo often includes a stale fifth column that is mostly blank.
     return [y for y in years if y.revenue is not None][-5:]
@@ -754,7 +791,7 @@ def build_company(ticker: str, info: dict, statements: dict, rate: float) -> Com
     if not company.industry:
         company.notes.append("Yahoo didn't give an industry. If this is a bank, insurer or property trust, "
                              "ignore the cash flow value.")
-    company.years = build_years(statements, rate)
+    company.years = build_years(statements, rate, follows_ifrs(ticker))
     latest_year = company.years[-1] if company.years else Year("")
 
     income = statements.get("income", {})
@@ -778,6 +815,7 @@ def build_company(ticker: str, info: dict, statements: dict, rate: float) -> Com
     company.other_claims = sum(accounts(balance.get(k)) or 0.0 for k in ("MinorityInterest", "PreferredStock"))
     company.book_equity = accounts(_first(balance, "CommonStockEquity", "StockholdersEquity"))
     company.interest = latest_year.interest or None
+    company.leases = _leases(balance) * rate or latest_year.leases
 
     if currency != report:
         company.notes.append(f"Accounts are in {report} and shares trade in {currency}. "
@@ -790,10 +828,12 @@ def build_company(ticker: str, info: dict, statements: dict, rate: float) -> Com
 
 def load_company(ticker: str, manual_rate: float | None = None) -> Company:
     info = fetch_info(ticker)
-    if info.get("beta") is None:
+    home = HOME_INDEX.get(suffix_of(ticker))
+    if info.get("beta") is None or home:      # Yahoo compares every share with the US market
         beta = _beta(ticker)
         if beta is not None:
-            info = {**info, "beta": beta, "betaSource": "Worked out from 5 years of monthly prices"}
+            against = f"the {home[1]} market" if home else "the US market"
+            info = {**info, "beta": beta, "betaSource": f"Against {against}, 5 years of monthly prices"}
     currency = major_currency(info.get("currency"))[0]
     report = major_currency(info.get("financialCurrency") or info.get("currency"))[0]
     rate = manual_rate or fx_rate(report, currency)
@@ -944,7 +984,7 @@ def suggest_peers(ticker: str, name: str, industry: str, industry_key: str,
 def _peer_info(ticker: str) -> dict:
     keys = ("shortName", "longName", "currency", "financialCurrency", "currentPrice", "regularMarketPrice",
             "previousClose", "marketCap", "sharesOutstanding", "impliedSharesOutstanding", "totalDebt",
-            "totalCash", "ebitda", "netIncomeToCommon")
+            "totalCash", "ebitda", "netIncomeToCommon", "totalRevenue", "bookValue", "bookEquity")
     info = fetch_info(ticker)
     return {k: info.get(k) for k in keys}
 
@@ -964,11 +1004,15 @@ def build_peer(ticker: str, info: dict, rate: float, target_rate: float) -> Peer
     debt, cash, ebitda, income = (accounts(k) for k in ("totalDebt", "totalCash", "ebitda", "netIncomeToCommon"))
     ev = cap + debt - cash if None not in (cap, debt, cash) else None
 
+    book = accounts("bookEquity")
+    if book is None and shares and accounts("bookValue") is not None:
+        book = accounts("bookValue") * shares
+
     def ours(value):
         return None if value is None else value * target_rate
 
     return Peer(ticker, info.get("longName") or info.get("shortName") or ticker,
-                ours(cap), ours(ev), ours(ebitda), ours(income))
+                ours(cap), ours(ev), ours(ebitda), ours(income), ours(accounts("totalRevenue")), ours(book))
 
 
 def load_peer(ticker: str, target_currency: str) -> Peer:

@@ -80,7 +80,7 @@ def outcome(values: np.ndarray, d: dict[str, np.ndarray], spreads: dict[str, Spr
 # --------------------------------------------------------------------------
 def spreads_for(v: SimpleNamespace) -> dict[str, Spread]:
     guess = "Estimate"
-    if v.bank is not None:
+    if v.choice.key == "roe":
         b = v.bank
         return {
             "roe": Spread("Return on equity", b.roe, engine.clamp(0.15 * abs(b.roe), 0.01, 0.04), 0.0, 0.60,
@@ -116,7 +116,7 @@ def spreads_for(v: SimpleNamespace) -> dict[str, Spread]:
 # The section
 # --------------------------------------------------------------------------
 def section(v: SimpleNamespace) -> None:
-    if v.result is None and v.bank is None:
+    if v.choice.key not in ("cash", "roe") or (v.choice.key == "cash" and v.result is None):
         return
     c, money, ticker = v.company, v.money, v.company.ticker
     ui.section("futures", "10,000 futures", "A Monte Carlo simulation: your guess, tried 10,000 ways.")
@@ -126,7 +126,7 @@ def section(v: SimpleNamespace) -> None:
         scale = LEVELS.get(level, 1.0)
         spreads = spreads_for(v)
         d = draws(spreads, scale)
-        values = bank_values(v.bank.book_per_share, d) if v.bank is not None else dcf_values(v.inputs, d)
+        values = bank_values(v.bank.book_per_share, d) if v.choice.key == "roe" else dcf_values(v.inputs, d)
         o = outcome(values, d, spreads, c.price)
         # Show nearly every try. Far-off ones are left off the chart but still counted in every figure.
         end = max(float(np.percentile(values, 99.5)), c.price * 1.25)

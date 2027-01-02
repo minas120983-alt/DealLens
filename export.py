@@ -145,7 +145,7 @@ def _inputs_sheet(book, f, v) -> None:
     source = "Invented" if c.is_demo else "Yahoo Finance, or typed in the app"
     rows = [("Share price", c.price, "in_money", source),
             ("Revenue, last 12 months", i.revenue / MILLION, "in_num", source),
-            ("Total debt", c.debt / MILLION, "in_num", source),
+            ("Debt, without leases", data.debt_without_leases(c) / MILLION, "in_num", source),
             ("Cash and short-term investments", c.cash / MILLION, "in_num", source),
             ("Minority interests and preferred shares", c.other_claims / MILLION, "in_num", source),
             ("Shares in issue (millions)", c.shares / MILLION, "in_num", source),

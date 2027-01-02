@@ -52,7 +52,8 @@ def yearly_cash_flows(company: data.Company, subtract_pay: bool) -> tuple[list[s
         labels.append(y.label)
         revenues.append(y.revenue)
         flows.append(engine.unlevered_fcf(y.operating_cash_flow, y.capex, y.interest, y.tax_rate,
-                                          y.share_based_pay, subtract_pay, y.interest_in_operating))
+                                          y.share_based_pay, subtract_pay, y.interest_in_operating, y.lease_paid,
+                                          min(y.leases / y.debt, 0.9) if y.lease_paid and y.debt else 0.0))
     return labels, flows, revenues
 
 
@@ -74,7 +75,7 @@ def discount_rate(company: data.Company) -> tuple[engine.Wacc, str, bool]:
     beta = setting(company.ticker, "beta", company.beta)
     tax = company.years[-1].tax_rate if company.years else 0.25
     cost_of_debt, estimated = engine.estimate_cost_of_debt(company.interest, company.debt, rate)
-    wacc = engine.cost_of_capital(rate, erp, beta, company.market_cap or 0.0, company.debt or 0.0,
+    wacc = engine.cost_of_capital(rate, erp, beta, company.market_cap or 0.0, data.debt_without_leases(company) or 0.0,
                                   cost_of_debt, tax)
     return wacc, source, estimated
 

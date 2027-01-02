@@ -60,15 +60,18 @@ def cost_of_capital(risk_free: float, erp: float, beta: float | None, market_cap
 # --------------------------------------------------------------------------
 def unlevered_fcf(operating_cash_flow: float, capex: float, interest: float = 0.0, tax_rate: float = 0.25,
                   share_based_pay: float = 0.0, subtract_share_based_pay: bool = False,
-                  interest_in_operating: bool = True) -> float:
+                  interest_in_operating: bool = True, lease_paid: float = 0.0, lease_share: float = 0.0) -> float:
     """Cash available to lenders and shareholders together.
 
     capex may be passed with either sign. Interest is added back (after tax) only when
-    the accounts deducted it inside operating cash flow.
+    the accounts deducted it inside operating cash flow. Rent is a running cost: `lease_paid` comes off, and
+    `lease_share`, the part of interest that is really rent, is never added back.
     """
-    fcf = operating_cash_flow - abs(capex)
+    fcf = operating_cash_flow - abs(capex) - abs(lease_paid)
     if interest_in_operating:
-        fcf += abs(interest) * (1 - tax_rate)
+        fcf += abs(interest) * (1 - lease_share) * (1 - tax_rate)
+    else:
+        fcf -= abs(interest) * lease_share * (1 - tax_rate)
     if subtract_share_based_pay:
         fcf -= abs(share_based_pay)
     return fcf

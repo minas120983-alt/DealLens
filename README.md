@@ -15,6 +15,7 @@ and comparable companies), and runs the DCF backwards to find the growth the cur
 - Oil, gold, copper and silver producers: the commodity price the shares assume
 - Compare two companies, a watchlist ranked by how much growth each price assumes, and links that save your view
 - Today's stories on the company and its industry, larger news organisations first
+- Picks the method that suits the company (cash flows, similar companies, return on equity or assets) and explains the choice
 - "10,000 futures": a Monte Carlo simulation of the valuation, with the ranges shown
 - Excel model with live formulas, and a one-page PDF
 - Handles pence quoting, accounts in a different currency, US receipts, banks, insurers and REITs
@@ -52,6 +53,7 @@ Needs Python 3.10 or newer.
 | `ui.py`, `assets/` | The look and the animations: styles, valuation bars, rolling figures, front-page lens |
 | `tools.py` | Scenarios, buyout, look-back test, commodity prices, banks, comparing, the watchlist and links |
 | `assumptions.py`, `formats.py` | Starting assumptions and typed figures; how money and percentages are written |
+| `method.py` | Picks the valuation method that suits each company, and says why |
 | `simulate.py` | Monte Carlo: 10,000 versions of the valuation |
 | `insight.py` | Stories, and "Your view" (switched off for now) |
 | `export.py` | The Excel model and the PDF |
