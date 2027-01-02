@@ -138,7 +138,7 @@ def public_reply(path, **params):
         if symbol == "LIMIT":
             raise data.RateLimited("Yahoo Finance is limiting requests from this server.")
         if params.get("range") == "5y":
-            half = 0.5 if symbol != "^GSPC" else 1.0
+            half = 0.5 if symbol not in ("^GSPC", "^FTAS") else 1.0
             closes = [100.0]
             for n in range(59):
                 closes.append(closes[-1] * (1 + half * (0.03 if n % 2 else -0.02)))

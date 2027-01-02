@@ -113,7 +113,7 @@ def test_other_currencies_load(ticker):
 def test_bank_has_no_cash_flow_valuation():
     app = open_app("BANK.L")
     text = page_text(app)
-    assert "No cash flow valuation" in text and "Banks borrow" in text
+    assert "valued by: return on shareholders" in text.lower() and "Lending money is" in text
     assert not [s for s in app.slider if s.label.startswith(('Cash margin', 'Growth', 'Discount'))]
 
 
@@ -128,6 +128,8 @@ def test_missing_figures_are_named_and_can_be_typed():
 
 def test_negative_cash_flow_asks_for_a_margin():
     app = open_app("BURN")
+    assert "losing money before interest" in page_text(app) and "times</b> its yearly sales" in page_text(app)
+    app.pills(key="BURN|method").set_value("cash").run()
     assert "not been positive" in page_text(app)
     slider(app, "Cash margin").set_value(8.0).run()
     assert not app.exception and "the market is betting" in page_text(app)
