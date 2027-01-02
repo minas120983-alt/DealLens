@@ -54,6 +54,7 @@ Needs Python 3.10 or newer.
 | `tools.py` | Scenarios, buyout, look-back test, commodity prices, banks, comparing, the watchlist and links |
 | `assumptions.py`, `formats.py` | Starting assumptions and typed figures; how money and percentages are written |
 | `method.py` | Picks the valuation method that suits each company, and says why |
+| `study.py` | "Was the market right?": 128 companies, three years on. Figures in `assets/study.csv` |
 | `simulate.py` | Monte Carlo: 10,000 versions of the valuation |
 | `insight.py` | Stories, and "Your view" (switched off for now) |
 | `export.py` | The Excel model and the PDF |

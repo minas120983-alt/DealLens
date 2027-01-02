@@ -284,6 +284,9 @@ def look_back_tool(v: SimpleNamespace) -> None:
                "changes since are not captured." +
                (" Today's share count is used, because the old one is missing or was split." if found.shares_assumed
                 else "") + f" One company over {found.years} years is an example, not proof.")
+    if st.button("See how 128 companies did", key="see_study", icon=":material/query_stats:"):
+        go(view="study")
+        st.rerun()
 
 
 # --------------------------------------------------------------------------

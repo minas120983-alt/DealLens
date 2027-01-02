@@ -15,6 +15,7 @@ import export
 import insight
 import method
 import simulate
+import study
 import tools
 import ui
 from assumptions import (FIGURES, SLIDERS, default_assumptions, discount_rate, figure_key, past_growth,
@@ -46,6 +47,10 @@ def open_compare(first: str = "") -> None:
 
 def open_watchlist() -> None:
     tools.go(view="watchlist")
+
+
+def open_study() -> None:
+    tools.go(view="study")
 
 
 def run_search() -> None:
@@ -725,6 +730,7 @@ def top_bar():
 
 
 def page_buttons() -> None:
+    st.button("Was the market right?", key="go_study", on_click=open_study, type="tertiary", icon=":material/query_stats:")
     st.button("Compare two companies", key="go_compare", on_click=open_compare, type="tertiary",
               icon=":material/compare_arrows:")
     count = len(tools.watched())
@@ -815,6 +821,11 @@ elif st.query_params.get("view") == "watchlist":
         with st.container(key="toplinks", horizontal=True, horizontal_alignment="right"):
             page_buttons()
     tools.watchlist_page()
+elif st.query_params.get("view") == "study":
+    with top_bar():
+        with st.container(key="toplinks", horizontal=True, horizontal_alignment="right"):
+            page_buttons()
+    study.page()
 else:
     landing()
 ui.footer()

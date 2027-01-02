@@ -176,5 +176,9 @@ def futures(ident: str, data: dict) -> None:
     _part("futures", {"id": ident, **data}, "futures")
 
 
+def study(ident: str, data: dict) -> None:
+    _part("study", {"id": ident, **data}, "study")
+
+
 def drivers(ident: str, data: dict) -> None:
     _part("drivers", {"id": ident, **data}, "drivers")
