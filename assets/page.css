@@ -132,11 +132,11 @@ button[data-variant="pills"]:hover p { color: #060914; }
 /* ---- downloads, sharing, extra pages ------------------------------------ */
 .st-key-actions { gap: .55rem !important; margin-top: .4rem; align-items: center; }
 .st-key-actions button { border-radius: 99px; background: rgba(227, 253, 253, .05); border-color: rgba(227, 253, 253, .3); }
-.st-key-further [data-testid="stButtonGroup"] button { border-radius: 99px !important; margin: 0 !important;
+:is(.st-key-further, .st-key-futurespanel, .st-key-study_group) [data-testid="stButtonGroup"] button { border-radius: 99px !important; margin: 0 !important;
   background: rgba(227, 253, 253, .05); border: 1px solid rgba(227, 253, 253, .3) !important; }
-.st-key-further [data-testid="stButtonGroup"] button:is([aria-checked="true"], [data-selected="true"], [data-selected]) {
+:is(.st-key-further, .st-key-futurespanel, .st-key-study_group) [data-testid="stButtonGroup"] button:is([aria-checked="true"], [data-selected="true"], [data-selected]) {
   background: var(--pale) !important; border-color: var(--pale) !important; }
-.st-key-further [data-testid="stButtonGroup"] button:is([aria-checked="true"], [data-selected="true"], [data-selected]) :is(p, span, div) {
+:is(.st-key-further, .st-key-futurespanel, .st-key-study_group) [data-testid="stButtonGroup"] button:is([aria-checked="true"], [data-selected="true"], [data-selected]) :is(p, span, div) {
   color: #060914 !important; }
 .st-key-herolinks { gap: 1.2rem !important; margin-top: .3rem; }
 .page-title { margin: 2.2rem 0 1.2rem; animation: rise .7s var(--ease) both; }
@@ -162,6 +162,10 @@ button[data-variant="pills"]:hover p { color: #060914; }
 .future span { color: var(--mist); font-size: .88rem; display: block; margin-top: .25rem; min-height: 2.8em; }
 
 [data-testid="stMain"]:not(:has(#prove)) .links a[href="#prove"], [data-testid="stMain"]:not(:has(#futures)) .links a[href="#futures"], [data-testid="stMain"]:not(:has(#further)) .links a[href="#further"] { display: none; }
+.st-key-backfix { position: absolute; width: 0; height: 0; overflow: hidden; }
+/* Hold the space while figures download, so nothing jumps under the pointer. */
+.st-key-above { min-height: 18rem; }
+.st-key-methodwait { margin: 1.2rem 0 .2rem; padding-left: 1.1rem; border-left: 3px solid var(--sky); min-height: 8.7rem; }
 .st-key-methodpanel { margin: 1.2rem 0 .2rem; padding-left: 1.1rem; border-left: 3px solid var(--sky); }
 .method b { font-weight: 600; font-size: 1.08rem; }
 .method p { color: #cfe3ee; margin: .25rem 0 0 !important; max-width: 52rem; }

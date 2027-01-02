@@ -1,10 +1,24 @@
 // Ten thousand valuations fall as dots and pile up into the spread of possible share values.
 const UP = '#4d9bf3'; const DOWN = '#e0703a';
 
+// Two letters a dot: a place from 0 to SCALE, or off the left or right edge.
+const SCALE = 4093;
+const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+const WORTH = new Uint8Array(128);
+[...LETTERS].forEach((letter, i) => { WORTH[letter.charCodeAt(0)] = i; });
+function unpack(text) {
+  const dots = new Int16Array(text.length / 2);
+  for (let i = 0; i < dots.length; i += 1) {
+    const v = WORTH[text.charCodeAt(2 * i)] * 64 + WORTH[text.charCodeAt(2 * i + 1)];
+    dots[i] = v <= SCALE ? v : v === SCALE + 1 ? -1 : SCALE + 1;
+  }
+  return dots;
+}
+
 export default function ({ data, parentElement }) {
   const [root, fresh] = mount(parentElement, 'futures-part', data.id);
   const s = root._s || (root._s = { ran: false, width: 0 });
-  s.data = data;
+  s.data = { ...data, dots: unpack(data.dots) };
   if (fresh) build(root, s);
   s.words();
   if (!s.width) return;
@@ -40,8 +54,8 @@ function build(root, s) {
     const x = new Float32Array(n); const level = new Int32Array(n);
     for (let i = 0; i < n; i += 1) {
       const dot = s.data.dots[i];
-      if (dot < 0 || dot > 9999) { x[i] = dot < 0 ? -20 : s.width + 20; continue; }   // too far off to show
-      const c = Math.min(Math.floor(dot / 10000 * columns), columns - 1);
+      if (dot < 0 || dot > SCALE) { x[i] = dot < 0 ? -20 : s.width + 20; continue; }   // too far off to show
+      const c = Math.min(Math.floor(dot / (SCALE + 1) * columns), columns - 1);
       x[i] = c * pitch; level[i] = count[c]; count[c] += 1;
     }
     const tallest = Math.max(...count);
@@ -59,8 +73,9 @@ function build(root, s) {
       }
     });
   };
+  const percent = (share) => (share < 1 && share > 0.995 ? 'over 99%' : share > 0 && share < 0.005 ? 'under 1%' : Math.round(share * 100) + '%');
   const say = (share, done) => {
-    answer.replaceChildren(document.createTextNode('In '), el('b', share >= 0.5 ? 'up' : 'down', Math.round(share * 100) + '%'),
+    answer.replaceChildren(document.createTextNode('In '), el('b', share >= 0.5 ? 'up' : 'down', percent(share)),
       document.createTextNode(` of these futures, a share is worth more than today’s ${s.data.price_text}.`));
     answer.classList.toggle('counting', !done);
   };
@@ -73,8 +88,8 @@ function build(root, s) {
   };
 
   s.words = () => {
-    line.style.left = Math.min(Math.max(s.data.price / 99.99, 0), 100) + '%';
-    line.classList.toggle('left', s.data.price > 7500);
+    line.style.left = Math.min(Math.max(s.data.price / SCALE * 100, 0), 100) + '%';
+    line.classList.toggle('left', s.data.price > SCALE * 0.75);
     line.firstChild.textContent = `Today’s price ${s.data.price_text}`;
     ticks.replaceChildren(...s.data.ticks.map((t) => {
       const tick = el('span', '', t.text); tick.style.left = t.at * 100 + '%'; return tick;
