@@ -96,7 +96,7 @@ html { scroll-behavior: smooth; }
   padding: 0; line-height: 1.1; }
 .section-head p { color: var(--mist); margin: 0; max-width: 30rem; }
 .st-key-fieldpanel, .st-key-controls, .st-key-curvepanel, .st-key-numbers, .st-key-further, .st-key-comparepanel,
-.st-key-watchpanel, .st-key-newspanel, .st-key-viewpanel {
+.st-key-watchpanel, .st-key-newspanel, .st-key-viewpanel, .st-key-futurespanel {
   background: var(--panel); border: 1px solid var(--line); border-radius: .9rem; padding: 1.2rem 1.35rem; }
 .st-key-valuation { margin-top: 1.6rem; }
 @media (min-width: 901px) {
@@ -150,15 +150,20 @@ button[data-variant="pills"]:hover p { color: #060914; }
 .stories a { color: var(--ice) !important; text-decoration: none; line-height: 1.4; display: block; transition: color .25s; }
 .stories a:hover { color: var(--sky) !important; text-decoration: underline; text-underline-offset: 3px; }
 .stories span, .nostories, .more { color: var(--mist); font-size: .88rem; }
-.st-key-viewpanel [data-testid="stCheckbox"] :is(label, p, div) { white-space: normal !important; text-overflow: clip !important; overflow: visible; }
 .st-key-viewpanel [data-testid="stCode"] :is(pre, code, span) { font-family: 'DM Sans', 'DM Sans Ext', sans-serif !important; font-size: .98rem; line-height: 1.5; }
 .more a { color: var(--sky) !important; margin-left: .7rem; }
-.st-key-viewpanel [data-testid="stButtonGroup"] button { border-radius: 99px !important; margin: 0 .3rem 0 0 !important;
-  background: rgba(227, 253, 253, .05); border: 1px solid rgba(227, 253, 253, .3) !important; }
-.st-key-viewpanel [data-testid="stButtonGroup"] button:is([aria-checked="true"], [data-selected="true"], [data-selected]) {
-  background: var(--pale) !important; border-color: var(--pale) !important; }
-.st-key-viewpanel [data-testid="stButtonGroup"] button:is([aria-checked="true"], [data-selected="true"], [data-selected]) :is(p, span, div) {
-  color: #060914 !important; }
+.st-key-viewpanel [data-testid="stCode"] { margin-bottom: .4rem; }
+[class*="st-key-future_"] { border: 1px solid var(--line); border-radius: .8rem; padding: 1.1rem; height: 100%; justify-content: space-between;
+  transition: border-color .3s, background-color .3s; }
+[class*="st-key-future_on"] { border-color: #3f8ce8; background: rgba(63, 140, 232, .13); }
+.future b { font-weight: 600; font-size: 1.05rem; }
+.future p { color: #b9cadf; margin: .3rem 0 .9rem !important; min-height: 2.8em; }
+.future strong { display: block; font-weight: 400; font-size: 1.9rem; letter-spacing: -.04em; line-height: 1.1; }
+.future span { color: var(--mist); font-size: .88rem; display: block; margin-top: .25rem; min-height: 2.8em; }
+
+.tries { width: 100%; border-collapse: collapse; }
+.tries :is(th, td) { text-align: left; font-weight: 400; padding: .5rem .8rem .5rem 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+.tries th { color: var(--mist); font-size: .9rem; }
 
 /* ---- footer ------------------------------------------------------------ */
 .footer { margin: 5rem calc(50% - 50vw) 0; width: 100vw; padding: 3.2rem max(1.4rem, calc(50vw - 588px)) 2.6rem;
@@ -197,7 +202,7 @@ button[data-variant="pills"]:hover p { color: #060914; }
   .company .price { font-size: 1.9rem; }
   .section-head { margin-top: 2.8rem; }
   .st-key-fieldpanel, .st-key-controls, .st-key-curvepanel, .st-key-numbers, .st-key-further, .st-key-comparepanel,
-  .st-key-watchpanel, .st-key-newspanel, .st-key-viewpanel { padding: 1rem .85rem; }
+  .st-key-watchpanel, .st-key-newspanel, .st-key-viewpanel, .st-key-futurespanel { padding: 1rem .85rem; }
   .footer { padding-left: 1rem; padding-right: 1rem; }
 }
 

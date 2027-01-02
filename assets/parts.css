@@ -122,6 +122,31 @@
 .split span { flex: 0 0 0; border-radius: 6px; transition: flex-grow 1s var(--ease); }
 .in .split span { flex: var(--f) 1 0; }
 
+/* ---- ten thousand futures ------------------------------------------------ */
+.answer { font-size: clamp(1.35rem, 2.5vw, 2.1rem); letter-spacing: -.035em; line-height: 1.2; margin: .4rem 0 1.2rem !important; min-height: 2.4em; }
+.answer b { font-weight: 400; font-size: 1.75em; letter-spacing: -.05em; line-height: 1; }
+.answer .up { color: #7db8f8; }
+.answer .down { color: #f0986e; }
+.rain { position: relative; border-bottom: 1px solid rgba(227, 253, 253, .35); }
+.rain canvas { display: block; width: 100%; }
+.rain .today { position: absolute; top: 0; bottom: 0; width: 0; border-left: 2px dashed #e3fdfd; pointer-events: none; transition: left .7s var(--ease); }
+.rain .today span { position: absolute; left: 10px; top: 0; white-space: nowrap; font-size: .95rem; background: #0d1530; padding: .1rem .45rem; border-radius: .35rem; }
+.rain .today.left span { left: auto; right: 10px; }
+.futures-part button { font: inherit; color: #07102a; background: #e3fdfd; border: 0; border-radius: 99px; cursor: pointer; transition: transform .25s var(--ease), opacity .3s, box-shadow .25s; }
+.futures-part button:hover { transform: scale(1.04); box-shadow: 0 0 0 6px rgba(156, 199, 221, .18); }
+.futures-part button:focus-visible { outline: 3px solid #5aa4f5; outline-offset: 3px; }
+.go { position: absolute; left: 50%; top: 50%; translate: -50% -50%; padding: .95rem 1.9rem; font-size: 1.15rem !important; white-space: nowrap; }
+.ran .go { opacity: 0; visibility: hidden; }
+.ticks { position: relative; height: 1.9rem; color: var(--mist); font-size: .88rem; overflow: hidden; }
+.ticks span { position: absolute; top: .4rem; transform: translateX(-50%); }
+.futures-part .stats, .after { opacity: 0; visibility: hidden; transition: opacity .7s var(--ease); }
+.futures-part:not(.ran) :is(.stats, .after) { display: none; }
+.done :is(.stats, .after) { opacity: 1; visibility: visible; }
+.futures-part .stats { margin-top: 1.1rem; }
+.futures-part .stat .v { font-size: clamp(1.6rem, 2.8vw, 2.3rem); }
+.after { display: flex; justify-content: space-between; align-items: center; gap: 1rem; margin-top: 1.3rem; color: #cfe3ee; }
+.futures-part .again { color: var(--ice); background: transparent; border: 1px solid rgba(190, 212, 245, .35); padding: .4rem 1.1rem; white-space: nowrap; }
+
 /* ---- landing art -------------------------------------------------------- */
 .art svg { display: block; width: 100%; height: auto; max-height: 310px; touch-action: pan-y; }
 
