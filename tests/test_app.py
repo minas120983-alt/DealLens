@@ -113,7 +113,7 @@ def test_other_currencies_load(ticker):
 def test_bank_has_no_cash_flow_valuation():
     app = open_app("BANK.L")
     text = page_text(app)
-    assert "valued by: return on shareholders" in text.lower() and "Lending money is" in text
+    assert "valued by: return on shareholders" in text.lower() and "by lending" in text
     assert not [s for s in app.slider if s.label.startswith(('Cash margin', 'Growth', 'Discount'))]
 
 

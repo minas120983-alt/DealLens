@@ -26,8 +26,8 @@ def company(industry="Grocery Stores", ticker="X.L", cash=1000, capex=300, **cha
     (dict(capex=850), "ebitda", "85% of the cash"),
     (dict(cash=200, capex=300), "ebitda", "spent more cash than it earned"),
     (dict(ebitda=-10 * M), "sales", "losing money"),
-    (dict(industry="Banks - Diversified"), "roe", "Lending money"),
-    (dict(industry="Insurance - Life"), "earnings", "insurer"),
+    (dict(industry="Banks - Diversified"), "roe", "by lending"),
+    (dict(industry="Insurance - Life"), "assets", "insurer"),
     (dict(industry="REIT - Retail"), "assets", "today's value"),
     (dict(industry="REIT - Retail", ticker="X"), "ebitda", "old purchase price"),
 ])
@@ -61,6 +61,19 @@ def test_warning_only_when_the_answer_is_hard_to_believe():
     assert method.warning(made(6, 5), 5, say) == ""
     assert "2.4 times today's price" in method.warning(made(12, 11), 5, say)
     assert "methods disagree" in method.warning(made(2, 6), 5, say)
+    low = method.Choice("sales", "sales", "", {"sales": (2, 2, 2)}, 0.5)
+    assert "less than half" in method.warning(low, 12.71, say)
+
+
+@pytest.mark.parametrize("ticker, key", [("ACME", "ebitda"), ("BURN", "sales")])
+def test_headline_and_side_panel_agree(ticker, key):
+    import json
+    app = open_app(ticker)
+    app.pills(key=f"{ticker}|method").set_value(key).run()
+    parts = [json.loads(e.proto.json) for e in app.get("bidi_component")]
+    side = next(p["value"] for p in parts if "tone" in p)
+    top = next(p["stats"][0]["value"] for p in parts if p.get("stats"))
+    assert side == top
 
 
 def test_method_can_be_switched_and_the_multiple_moved():
