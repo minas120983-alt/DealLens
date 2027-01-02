@@ -161,6 +161,11 @@ button[data-variant="pills"]:hover p { color: #060914; }
 .future strong { display: block; font-weight: 400; font-size: 1.9rem; letter-spacing: -.04em; line-height: 1.1; }
 .future span { color: var(--mist); font-size: .88rem; display: block; margin-top: .25rem; min-height: 2.8em; }
 
+[data-testid="stMain"]:not(:has(#prove)) .links a[href="#prove"], [data-testid="stMain"]:not(:has(#futures)) .links a[href="#futures"], [data-testid="stMain"]:not(:has(#further)) .links a[href="#further"] { display: none; }
+.st-key-methodpanel { margin: 1.2rem 0 .2rem; padding-left: 1.1rem; border-left: 3px solid var(--sky); }
+.method b { font-weight: 600; font-size: 1.08rem; }
+.method p { color: #cfe3ee; margin: .25rem 0 0 !important; max-width: 52rem; }
+
 .tries { width: 100%; border-collapse: collapse; }
 .tries :is(th, td) { text-align: left; font-weight: 400; padding: .5rem .8rem .5rem 0; border-bottom: 1px solid var(--line); vertical-align: top; }
 .tries th { color: var(--mist); font-size: .9rem; }
