@@ -13,6 +13,7 @@ import data
 import engine
 import export
 import insight
+import simulate
 import tools
 import ui
 from assumptions import (FIGURES, SLIDERS, default_assumptions, discount_rate, figure_key, past_growth,
@@ -648,6 +649,8 @@ def workbench(raw: data.Company) -> None:
         prove_wrong(company, inputs, result, implied, wacc, money)
         ui.section("drivers", "What matters most", "The assumption to argue about first.")
         what_matters(company, inputs, result, money)
+    simulate.section(view)
+    if result is not None:
         go_further(view)
     insight.view_section(view, insight.stories_section(view))
 
@@ -680,7 +683,7 @@ def search_box() -> None:
 
 def top_bar():
     """Returns the slot for the section links, filled once the company is known."""
-    left, middle, right = st.columns([1, 1.75, 2.9], vertical_alignment="center")
+    left, middle, right = st.columns([0.95, 1.25, 3.5], vertical_alignment="center")
     with left:
         ui.brand()
     with middle:
@@ -752,8 +755,9 @@ def company_page(ticker: str, links) -> None:
     valued = data.dcf_block_reason(company) is None
     with links:
         ui.nav_links([("valuation", "Valuation")] +
-                     ([("prove", "Prove it wrong"),
-                      ("further", "Go further")] if valued else []) +
+                     ([("prove", "Prove it wrong")] if valued else []) +
+                     ([("futures", "10,000 futures")] if valued or data.is_lender(company) else []) +
+                     ([("further", "Go further")] if valued else []) +
                      [("news", "News"), ("view", "Your view")] +
                      [("numbers", "The numbers")])
     ui.company_header(company.name, meta, price, company.is_demo)

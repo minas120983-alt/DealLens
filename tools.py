@@ -408,11 +408,9 @@ def link_params(v: SimpleNamespace, raw: data.Company) -> dict[str, str]:
         typed = st.session_state.get(key)
         if typed is not None and typed != st.session_state.get(f"{key}|seed"):
             out[f"x_{name}"] = f"{typed:.10g}"
-    stance, note = insight.saved_view(ticker)
-    if stance:
-        out["v"] = stance
-    if note.strip():
-        out["n"] = note.strip()
+    note = insight.saved_note(ticker).strip()
+    if note:
+        out["n"] = note
     if st.session_state.get(f"{ticker}|peers|edited"):
         out["p"] = ",".join(st.session_state.get(f"{ticker}|peers", []))
     return out
@@ -443,8 +441,6 @@ def read_link(ticker: str) -> None:
         st.session_state[f"{ticker}|fade"] = int(fade)
     if st.query_params.get("sbc") == "1":
         st.session_state[f"{ticker}|sbc"] = True
-    if st.query_params.get("v") in insight.STANCES:
-        st.session_state[f"{ticker}|stance"] = st.query_params["v"]
     if st.query_params.get("n"):
         st.session_state[f"{ticker}|note"] = st.query_params["n"][:insight.NOTE_LIMIT]
     for name in FIGURES:

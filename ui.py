@@ -152,13 +152,9 @@ def football_field(ident: str, bars: list[dict], price: float, money) -> None:
     span = (max(highs) - min(lows)) or price or 1
     start, end = max(min(lows) - 0.06 * span, 0), max(highs) + 0.06 * span
 
-    def tick_text(value: float) -> str:
-        text = money(value)
-        return text[:-3] if text.endswith(".00") else text
-
     _part("field", {
         "id": ident, "from": start, "to": end, "price": price, "price_text": money(price),
-        "ticks": [{"value": v, "text": tick_text(v)} for v in axis(start, end)],
+        "ticks": [{"value": v, "text": short_money(money(v))} for v in axis(start, end)],
         "bars": [{**b, "low_text": money(b["low"]), "high_text": money(b["high"])} for b in bars],
     }, "football")
 
@@ -170,6 +166,14 @@ def readout(ident: str, value: str, gap: str, tone: str) -> None:
 def proof(ident: str, lead: str, heading: str, rows: list[tuple[str, str, str, str]]) -> None:
     _part("proof", {"id": ident, "lead": lead, "heading": heading,
                     "rows": [{"name": a, "yours": b, "limit": c, "reference": d} for a, b, c, d in rows]}, "proof")
+
+
+def short_money(text: str) -> str:
+    return text[:-3] if text.endswith(".00") else text
+
+
+def futures(ident: str, data: dict) -> None:
+    _part("futures", {"id": ident, **data}, "futures")
 
 
 def drivers(ident: str, data: dict) -> None:

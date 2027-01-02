@@ -580,9 +580,10 @@ def pdf_page(v: SimpleNamespace, verdict: str, stats: list[tuple[str, str, str]]
         rows = [(f"{k.name}: growth {pct(k.growth)}, margin {pct(k.margin)}", f"{k.weight:.0%} likely", money(k.value))
                 for k in v.cases] + [("Weighted value", "", money(weighted))]
         y = table(left, y, right - left, "Three scenarios", None, rows, (0, .75, 1)) - 18
-    stance, note = insight.saved_view(c.ticker)
-    if stance:
-        text(left, y, f"My view: {stance}", 12, "DLB", navy); y -= 16
+    note = insight.saved_note(c.ticker)
+    value = v.result.value_per_share if v.result is not None else v.bank.value if v.bank is not None else None
+    if note.strip() and value is not None:
+        text(left, y, f"My view: the shares look {insight.verdict(value, c.price)}", 12, "DLB", navy); y -= 16
         for row in simpleSplit(plain(" ".join(note.split())), "DL", 9.5, right - left):
             if y < 60:
                 break

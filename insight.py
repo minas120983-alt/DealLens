@@ -1,9 +1,10 @@
-"""Your own view: evidence drawn from the figures, today's stories, and a pitch you can copy."""
+"""Today's stories, and your own view in plain words."""
 from __future__ import annotations
 
 import datetime
 import html
 import time
+from dataclasses import dataclass, replace
 from types import SimpleNamespace
 from urllib.parse import quote_plus
 
@@ -12,90 +13,10 @@ import streamlit as st
 import data
 import engine
 import ui
-from assumptions import past_growth, yearly_cash_flows
-from formats import md, pct
+from assumptions import past_growth, slider_key
+from formats import pct
 
-STANCES = ("Buy", "Wait", "Avoid")
 NOTE_LIMIT = 400
-
-
-# --------------------------------------------------------------------------
-# Evidence: what the figures say, sorted into for and against. No verdict: that is the user's job.
-# --------------------------------------------------------------------------
-def evidence(v: SimpleNamespace) -> tuple[dict[str, str], dict[str, str]]:
-    """{short name: sentence} for and against. The short names stay put while the wording follows the sliders."""
-    c, money = v.company, v.money
-    good, bad = {}, {}
-
-    def add(name: str, is_good: bool, text: str) -> None:
-        (good if is_good else bad)[name] = text
-
-    if v.result is not None:
-        gap = v.result.value_per_share / c.price - 1
-        if abs(gap) > 0.10:
-            add("value", gap > 0, f"Cash flow value of {money(max(v.result.value_per_share, 0))} is {abs(gap):.0%} "
-                         f"{'above' if gap > 0 else 'below'} the price")
-        past, years = past_growth(c)
-        if v.implied is not None and past is not None and abs(past - v.implied) > 0.01:
-            add("growth", past > v.implied, f"The price needs {pct(v.implied)} growth a year; revenue has grown {pct(past)} "
-                                  f"over {years} years")
-        if v.result.terminal_share > 0.6:
-            add("distant", False, f"{v.result.terminal_share:.0%} of the value comes from the distant future, the hardest part to know")
-        labels, flows, revenues = yearly_cash_flows(c, False)
-        if len(flows) >= 3:
-            change = flows[-1] / revenues[-1] - flows[0] / revenues[0]
-            if abs(change) > 0.01:
-                add("margin", change > 0, f"Cash margin went from {pct(flows[0] / revenues[0])} in {labels[0]} to "
-                                f"{pct(flows[-1] / revenues[-1])} in {labels[-1]}")
-    if v.bank is not None:
-        add("roe", v.bank.actual_roe > v.bank.implied_roe,
-            f"The price assumes a {pct(v.bank.implied_roe)} return on equity; it made {pct(v.bank.actual_roe)}")
-    for name, own, stats in (("EV/EBITDA", v.analysis["own_ev"], v.analysis["stats_ev"]),
-                             ("P/E", v.analysis["own_pe"], v.analysis["stats_pe"])):
-        if own and stats and abs(own / stats.median - 1) > 0.10:
-            add(name, own < stats.median, f"{name} of {own:.1f}x against {stats.median:.1f}x for similar companies")
-    if not data.is_lender(c) and c.ebitda and c.ebitda > 0 and None not in (c.debt, c.cash):
-        leverage = (c.debt - c.cash) / c.ebitda
-        if leverage < 1:
-            add("debt", True, "More cash than debt" if leverage < 0 else f"Low debt: {leverage:.1f}x EBITDA after cash")
-        elif leverage > 3:
-            add("debt", False, f"High debt: {leverage:.1f}x EBITDA after cash")
-    if v.deal is not None:
-        floor = engine.lbo_price_for_return(v.deal, 0.20)
-        if floor and floor > c.price:
-            add("buyout", True, f"A buyout firm could pay {money(floor)} and still earn 20% a year")
-    if c.low_52w and c.high_52w and c.high_52w > c.low_52w:
-        place = (c.price - c.low_52w) / (c.high_52w - c.low_52w)
-        if place < 0.2 or place > 0.8:
-            add("range", place < 0.2, f"Trading near its 52-week {'low' if place < 0.2 else 'high'}")
-    return good, bad
-
-
-def challenge(v: SimpleNamespace, stance: str) -> str | None:
-    """Point out when the chosen side and the user's own sliders disagree."""
-    value = v.result.value_per_share if v.result is not None else v.bank.value if v.bank is not None else None
-    if value is None:
-        return None
-    gap = value / v.company.price - 1
-    where = f"{abs(gap):.0%} {'above' if gap > 0 else 'below'} today's price"
-    if stance == "Buy" and gap < 0.10:
-        return f"Your own sliders put the value {where}. What do you know that they don't show?"
-    if stance == "Avoid" and gap > -0.10:
-        return f"Your own sliders put the value {where}. Which slider is too generous?"
-    if stance == "Wait" and abs(gap) > 0.25:
-        return f"Your own sliders put the value {where}. What are you waiting for?"
-    return None
-
-
-def change_my_mind(v: SimpleNamespace) -> str | None:
-    if v.bank is not None:
-        return f"return on equity settles at {pct(v.bank.implied_roe)}, which is what the price assumes"
-    if v.result is None or v.implied is None:
-        return None
-    side = "below" if v.result.value_per_share >= v.company.price else "above"
-    margin = engine.breakeven_margin(v.company.price, v.inputs)
-    text = f"growth over five years comes in {side} {pct(v.implied)} a year"
-    return text + (f", or the cash margin goes {side} {pct(margin)}" if margin is not None else "")
 
 
 # --------------------------------------------------------------------------
@@ -160,70 +81,142 @@ def stories_section(v: SimpleNamespace) -> list:
 
 
 # --------------------------------------------------------------------------
-# The view itself
+# Your view: pick a future, say why, read it back
 # --------------------------------------------------------------------------
-def pitch(v: SimpleNamespace, stance: str, reasons: list[str], risks: list[str], note: str, stories: list) -> str:
+@dataclass(frozen=True)
+class Future:
+    name: str
+    what: str          # follows "cash flow" or "the bank"
+    rate: float        # yearly growth, or return on equity for a bank
+    value: float       # worth of a share if it happens
+
+
+def moves(rate: float) -> str:
+    return "stays flat" if abs(rate) < 0.0005 else f"{'grows' if rate > 0 else 'shrinks'} {pct(abs(rate))} a year"
+
+
+def verdict(value: float, price: float) -> str:
+    return "cheap" if value > price * 1.10 else "expensive" if value < price * 0.90 else "fairly priced"
+
+
+def futures(v: SimpleNamespace) -> list[Future]:
+    """Up to four futures, worst first. What the price already assumes is always one of them."""
+    price, out = v.company.price, []
+    if v.bank is not None:
+        b = v.bank
+        options = [("The market is right", b.implied_roe), ("Profits fall by a quarter", b.actual_roe * 0.75),
+                   ("Profits stay as they are", b.actual_roe), ("Profits rise by a quarter", b.actual_roe * 1.25)]
+        low, high, gap = 0.0, 0.40, 0.005
+
+        def worth(rate):
+            return max(b.book_per_share * engine.justified_price_to_book(rate, b.cost_of_equity, b.growth), 0.0)
+
+        def words(rate):
+            return f"earns {pct(rate)} a year on shareholders' money"
+    elif v.result is not None:
+        past, _ = past_growth(v.company)
+        past = max(min(past if past is not None else 0.02, 0.20), -0.06)
+        options = [("The market is right", v.implied), ("Growth stops", 0.0), ("The past repeats", past),
+                   ("Better than the past", past + 0.04)]
+        low, high, gap = -0.10, 0.30, 0.01
+        words = moves
+
+        def worth(rate):
+            return max(engine.value_per_share(replace(v.inputs, growth=rate)), 0.0)
+    else:
+        return []
+    for name, rate in options:
+        if rate is None or not low <= rate <= high or any(abs(rate - f.rate) < gap for f in out):
+            continue
+        rate = round(rate, 3)       # what the slider can show
+        out.append(Future(name, words(rate), rate, price if name == "The market is right" else worth(rate)))
+    return sorted(out, key=lambda f: f.rate)
+
+
+def believe(ticker: str, bank: bool, rate: float) -> None:
+    """Move the main slider, so the whole page follows the chosen future."""
+    st.session_state[f"{ticker}|bank|roe" if bank else slider_key(ticker, "growth")] = round(rate * 100, 1)
+
+
+def summary(v: SimpleNamespace, note: str, story=None) -> str:
+    """The view in plain words, built from the figures on the page."""
     c, money = v.company, v.money
-    out = [f"{c.name} ({c.ticker}) at {money(c.price)}: {stance.upper()}"]
-    if v.result is not None:
-        bet = "" if v.implied is None else (f"The price assumes cash flow {'grows' if v.implied >= 0 else 'shrinks'} "
-                                            f"{pct(abs(v.implied))} a year for five years. ")
-        out.append(f"{bet}I assume {pct(v.inputs.growth)}, which makes a share worth "
-                   f"{money(max(v.result.value_per_share, 0))}.")
-    elif v.bank is not None:
-        out.append(f"The price assumes a {pct(v.bank.implied_roe)} return on equity. I assume {pct(v.bank.roe)}, which "
-                   f"makes a share worth {money(v.bank.value)}.")
+    name = short_name(c.name)
+    if v.bank is not None:
+        mine, theirs, value = v.bank.roe, v.bank.implied_roe, v.bank.value
+        market = f"the market expects it to earn {pct(theirs)} a year on shareholders' money. I expect {pct(mine)}."
+        wrong = f"it earns {pct(theirs)} or less" if value >= c.price else f"it earns {pct(theirs)} or more"
+    else:
+        mine, theirs, value = v.inputs.growth, v.implied, max(v.result.value_per_share, 0.0)
+        market = ("no growth rate explains the price." if theirs is None else
+                  f"the market expects a future where cash flow {moves(theirs)}. ") + f"I think it {moves(mine)}."
+        wrong = "" if theirs is None else (f"cash flow {moves(theirs)} or does worse" if value >= c.price else
+                                           f"cash flow {moves(theirs)} or does better")
+    look = verdict(value, c.price)
+    if look == "fairly priced":
+        first = f"I think {name} shares are fairly priced."
+        last = "So I agree with the market: there is no bargain here, and nothing to avoid."
+    else:
+        first = f"I think {name} shares are {look}."
+        last = f"I'm wrong if {wrong}." if wrong else ""
+    parts = [first, f"At {money(c.price)}, {market} If I'm right, a share is worth about {money(value)}."]
     if note.strip():
-        out.append("Why I see it differently: " + note.strip())
-    for title, lines in (("What supports it:", reasons), ("What worries me:", risks),
-                         ("In the news:", [f"{s.title} ({s.publisher}, {s.day})" for s in stories])):
-        if lines:
-            out.append(title + "\n" + "\n".join(f"- {line}" for line in lines))
-    limit = change_my_mind(v)
-    if limit:
-        out.append(f"I'd change my mind if {limit}.")
-    return "\n\n".join(out)
+        parts.append("My reason: " + note.strip())
+    if story is not None:
+        parts.append(f"In the news: {story.title} ({story.publisher}, {story.day}).")
+    if last:
+        parts.append(last)
+    return "\n\n".join(parts)
 
 
-def saved_view(ticker: str) -> tuple[str | None, str]:
+def short_name(name: str) -> str:
+    return data._search_name(name.split(" (")[0])
+
+
+def saved_note(ticker: str) -> str:
     state = st.session_state
-    return (state.get(f"{ticker}|stance") or state.get(f"{ticker}|stance|kept"),
-            state.get(f"{ticker}|note", state.get(f"{ticker}|note|kept", "")))
+    return state.get(f"{ticker}|note", state.get(f"{ticker}|note|kept", "")) or ""
 
 
 def view_section(v: SimpleNamespace, stories: list) -> None:
-    c, ticker = v.company, v.company.ticker
-    good, bad = evidence(v)
-    ui.section("view", "Your view", "The numbers don't decide. You do.")
+    c, ticker, money = v.company, v.company.ticker, v.money
+    options = futures(v)
+    if not options:
+        return
+    bank = v.bank is not None
+    current = v.bank.roe if bank else v.inputs.growth
+    name = short_name(c.name)
+    ui.section("view", "Your view", f"Do you agree with the market about {name}?")
     with st.container(key="viewpanel"):
-        for name in ("stance", "note"):      # bring back what was typed before visiting another page
-            if f"{ticker}|{name}" not in st.session_state and f"{ticker}|{name}|kept" in st.session_state:
-                st.session_state[f"{ticker}|{name}"] = st.session_state[f"{ticker}|{name}|kept"]
-        stance = st.segmented_control("Your side", STANCES, key=f"{ticker}|stance")
-        left, right = st.columns(2, gap="large")
-        with left:
-            ui.panel_title("What the figures say for it")
-            reasons = [t for name, t in good.items() if st.checkbox(md(t), key=f"{ticker}|for|{name}")]
-            if not good:
-                st.caption("Nothing in the figures supports buying on these assumptions.")
-        with right:
-            ui.panel_title("What the figures say against it")
-            risks = [t for name, t in bad.items() if st.checkbox(md(t), key=f"{ticker}|against|{name}")]
-            if not bad:
-                st.caption("Nothing in the figures warns against it. Look harder: that is rare.")
-        note = st.text_area("Why do you see it differently from the market?", key=f"{ticker}|note", max_chars=NOTE_LIMIT,
-                            placeholder="One reason the price is wrong, and the evidence for it.")
+        ui.panel_title("1. Which future do you believe?")
+        for column, f in zip(st.columns(len(options)), options):
+            chosen = abs(f.rate - current) < 0.0006
+            look = verdict(f.value, c.price)
+            with column, st.container(key=f"future_{'on' if chosen else 'off'}_{options.index(f)}"):
+                st.html(f'<div class="future"><b>{html.escape(f.name)}</b>'
+                        f'<p>{"The bank" if bank else "Cash flow"} {html.escape(f.what)}</p>'
+                        f'<strong>{html.escape(money(f.value))}</strong><span>a share is worth, so today\'s '
+                        f'{html.escape(money(c.price))} is {"a fair price" if look == "fairly priced" else look}</span></div>')
+                st.button("Chosen" if chosen else "I believe this", key=f"{ticker}|future|{f.name}", width="stretch",
+                          disabled=chosen, on_click=believe, args=(ticker, bank, f.rate))
+        st.caption("Want a different number? Move the "
+                   f"{'return on equity' if bank else 'growth'} slider at the top. Everything here follows it."
+                   + ("" if bank else " The past means how fast sales have grown."))
+
+        ui.panel_title("2. Why do you believe it?")
+        if f"{ticker}|note" not in st.session_state and f"{ticker}|note|kept" in st.session_state:
+            st.session_state[f"{ticker}|note"] = st.session_state[f"{ticker}|note|kept"]
+        note = st.text_area("Your reason", key=f"{ticker}|note", max_chars=NOTE_LIMIT, label_visibility="collapsed",
+                            placeholder="One or two sentences. For example: it is winning customers from its rivals, "
+                                        "so sales should keep growing.")
+        st.session_state[f"{ticker}|note|kept"] = note
         by_title = {s.title: s for s in stories}
-        chosen = st.multiselect("Stories behind your view (up to 3)", list(by_title), key=f"{ticker}|picked",
-                                max_selections=3, placeholder="Pick from the headlines above") if by_title else []
-        st.session_state[f"{ticker}|stance|kept"], st.session_state[f"{ticker}|note|kept"] = stance, note
-        if not stance:
-            st.info("Pick a side and tick the evidence you believe. Your pitch writes itself here.")
-            return
-        question = challenge(v, stance)
-        if question:
-            st.warning(md(question))
-        ui.panel_title("Your pitch")
-        st.code(pitch(v, stance, reasons, risks, note, [by_title[t] for t in chosen]), language=None, wrap_lines=True)
-        st.caption("Copy it with the button in the corner. Your side and reason also go into the PDF and into the "
-                   "link you copy. This is your opinion for education, not investment advice.")
+        picked = st.selectbox("Add a headline that backs you up (optional)", list(by_title), index=None,
+                              key=f"{ticker}|picked", placeholder="Choose a story from the news above") if by_title else None
+
+        ui.panel_title("3. Your view, in plain words")
+        st.code(summary(v, note, by_title.get(picked)), language=None, wrap_lines=True)
+        if not note.strip():
+            st.info("Add your reason in step 2. Without it, this is only the app's arithmetic.")
+        st.caption("Copy it with the button in the corner. Your reason also goes into the PDF and the link you copy. "
+                   "This is your opinion, not investment advice.")
