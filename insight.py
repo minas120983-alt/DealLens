@@ -17,6 +17,7 @@ from assumptions import past_growth, slider_key
 from formats import pct
 
 NOTE_LIMIT = 400
+SHOW_VIEW = False     # "Your view" is off the page for now; its code is kept for a comments section later
 
 
 # --------------------------------------------------------------------------
@@ -174,6 +175,8 @@ def short_name(name: str) -> str:
 
 
 def saved_note(ticker: str) -> str:
+    if not SHOW_VIEW:
+        return ""
     state = st.session_state
     return state.get(f"{ticker}|note", state.get(f"{ticker}|note|kept", "")) or ""
 

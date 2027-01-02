@@ -6,4 +6,4 @@ curl_cffi
 xlsxwriter>=3.2
 reportlab>=4.2
 fonttools[woff]>=4.50
-# Restart 4: change this number after editing several files, so Streamlit reloads all of them.
+# Restart 5: change this number after editing several files, so Streamlit reloads all of them.

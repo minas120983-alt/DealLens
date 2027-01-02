@@ -652,7 +652,9 @@ def workbench(raw: data.Company) -> None:
     simulate.section(view)
     if result is not None:
         go_further(view)
-    insight.view_section(view, insight.stories_section(view))
+    stories = insight.stories_section(view)
+    if insight.SHOW_VIEW:
+        insight.view_section(view, stories)
 
     with actions:
         action_row(view, raw)
@@ -758,7 +760,7 @@ def company_page(ticker: str, links) -> None:
                      ([("prove", "Prove it wrong")] if valued else []) +
                      ([("futures", "10,000 futures")] if valued or data.is_lender(company) else []) +
                      ([("further", "Go further")] if valued else []) +
-                     [("news", "News"), ("view", "Your view")] +
+                     [("news", "News")] + ([("view", "Your view")] if insight.SHOW_VIEW else []) +
                      [("numbers", "The numbers")])
     ui.company_header(company.name, meta, price, company.is_demo)
 

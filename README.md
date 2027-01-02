@@ -16,7 +16,6 @@ and comparable companies), and runs the DCF backwards to find the growth the cur
 - Compare two companies, a watchlist ranked by how much growth each price assumes, and links that save your view
 - Today's stories on the company and its industry, larger news organisations first
 - "10,000 futures": a Monte Carlo simulation of the valuation, with the ranges shown
-- "Your view": pick the future you believe, say why, and get your view in plain words
 - Excel model with live formulas, and a one-page PDF
 - Handles pence quoting, accounts in a different currency, US receipts, banks, insurers and REITs
 - A made-up demo company that works with no connection
@@ -54,7 +53,7 @@ Needs Python 3.10 or newer.
 | `tools.py` | Scenarios, buyout, look-back test, commodity prices, banks, comparing, the watchlist and links |
 | `assumptions.py`, `formats.py` | Starting assumptions and typed figures; how money and percentages are written |
 | `simulate.py` | Monte Carlo: 10,000 versions of the valuation |
-| `insight.py` | Stories, and your view in plain words |
+| `insight.py` | Stories, and "Your view" (switched off for now) |
 | `export.py` | The Excel model and the PDF |
 | `static/` | The DM Sans font (SIL Open Font License, included) |
 | `engine.py` | Finance formulas only, no data calls |
