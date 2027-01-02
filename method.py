@@ -49,11 +49,12 @@ def preferred(company: data.Company, subtract_pay: bool = False) -> tuple[list[s
     name, industry = data._search_name(company.name.split(" (")[0]), company.industry.lower()
     if data.is_lender(company):
         insurer = "insurance" in industry
-        return (["earnings"] if insurer else []) + ["roe", "earnings"], (
-            f"{name} is an insurer. It holds customers' premiums until it pays claims, so its cash flow isn't really "
-            "its own. Its profit is, so that is what gets compared." if insurer else
-            f"Lending money is {name}'s business, so debt and cash flow don't mean what they mean elsewhere. What "
-            "matters is the return it earns on shareholders' money.")
+        return (["assets"] if insurer else []) + ["roe", "earnings"], (
+            f"{name} is an insurer. It holds customers' premiums until it pays claims, so its cash flow isn't really its "
+            "own, and one year's profit jumps with the markets. What is left after the claims it has promised to pay, its "
+            "net assets, compares better." if insurer else
+            f"{name} makes its money by lending or investing, so debt and cash flow don't mean what they mean elsewhere. "
+            "What matters is the return it earns on shareholders' money.")
     if is_property(company):
         if data.follows_ifrs(company.ticker):
             return ["assets", "ebitda", "earnings"], (
@@ -101,6 +102,11 @@ WHY_NOT = {
 }
 
 
+def places(key: str) -> int:
+    """Decimals worth showing: 0.68 and 0.72 times assets are different answers, 8.04 and 8.06 times profit aren't."""
+    return 2 if key in ("sales", "assets") else 1
+
+
 def per_share(company: data.Company, key: str, ratio: float) -> float | None:
     c = company
     if not c.shares:
@@ -146,9 +152,10 @@ def choose(v: SimpleNamespace, peers: list[data.Peer], dcf_on: bool, subtract_pa
         stats = peer_ratios(peers, key)
         if stats is None:
             continue
-        found = [per_share(v.company, key, r) for r in (stats.p25, stats.median, stats.p75)]
+        middle = round(stats.median, places(key))      # what the slider can show, so every figure agrees
+        found = [per_share(v.company, key, r) for r in (stats.p25, middle, stats.p75)]
         if None not in found and found[1] > 0:
-            values[key], middles[key] = tuple(found), stats.median
+            values[key], middles[key] = tuple(found), middle
     usable = [k for k in order if values.get(k)] or [k for k in order if k in values] or list(values) or ["cash"]
     best = usable[0]
     if best != order[0]:
@@ -169,6 +176,9 @@ def warning(choice: Choice, price: float, money) -> str:
     if value > FAR_APART * price:
         return (f"**Be careful with this one.** This value is {value / price:.1f} times today's price. That usually means "
                 "the figures don't suit the company, not that it is a bargain.")
+    if choice.key in RATIOS and value * FAR_APART < price:
+        return ("**Be careful with this one.** This value is less than half today's price. Either last year was unusual, or "
+                "buyers expect this company to do far better than the ones it is compared with.")
     if choice.key == "cash" and checks and (value > FAR_APART * max(checks) or value * FAR_APART < min(checks)):
         other = sum(checks) / len(checks)
         return (f"**The methods disagree.** Future cash flows say {money(value)} a share, but similar companies say about "
@@ -205,14 +215,15 @@ def headline(v: SimpleNamespace, choice: Choice) -> None:
     c, money = v.company, v.money
     ratio, base = RATIOS[choice.key]
     own, (low, value, high) = own_ratio(c, choice.key), choice.values[choice.key]
-    mine = round(v.multiple, 1) != round(choice.multiple, 1)
+    n = places(choice.key)
+    mine = round(v.multiple, n) != round(choice.multiple, n)
     if mine:
         value = max(per_share(c, choice.key, v.multiple) or 0.0, 0.0)
     gap = value / c.price - 1
     shown = f"<b>{html.escape(money(c.price))}</b>"
-    start = f"At {shown}, you pay <b>{own:.1f} times</b> {base}. " if own else f"The shares cost {shown}. "
-    ui.headline(c.ticker, start + f"Similar companies sell for <b>{choice.multiple:.1f} times</b>"
-                f"{f'. You think {v.multiple:.1f} times is fair' if mine else ''}, which would make a share worth <b>{html.escape(money(value))}</b>.", [
+    start = f"At {shown}, you pay <b>{own:.{n}f} times</b> {base}. " if own else f"The shares cost {shown}. "
+    ui.headline(c.ticker, start + f"Similar companies sell for <b>{choice.multiple:.{n}f} times</b>"
+                f"{f'. You think {v.multiple:.{n}f} times is fair' if mine else ''}, which would make a share worth <b>{html.escape(money(value))}</b>.", [
                     ("Value per share", money(value), f"{abs(gap):.0%} {'above' if gap >= 0 else 'below'} today's price"),
                     ("Likely range", f"{money(low)} to {money(high)}", "middle half of similar companies"),
-                    (f"{ratio}, this company", "n/a" if own is None else f"{own:.1f}x", f"similar companies: {choice.multiple:.1f}x")])
+                    (f"{ratio}, this company", "n/a" if own is None else f"{own:.{n}f}x", f"similar companies: {choice.multiple:.{n}f}x")])

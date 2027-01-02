@@ -453,7 +453,7 @@ def pdf_without_cash_flows(view, figures) -> bytes:
     if choice.key in method.RATIOS and choice.values.get(choice.key):
         low, value, high = choice.values[choice.key]
         gap = value / company.price - 1
-        verdict = (f"Similar companies sell for {choice.multiple:.1f} times {method.RATIOS[choice.key][1]}. On that, a share is "
+        verdict = (f"Similar companies sell for {choice.multiple:.{method.places(choice.key)}f} times {method.RATIOS[choice.key][1]}. On that, a share is "
                    f"worth {money(value)}, against {money(company.price)} today.")
         stats = [("Value per share", money(value), f"{abs(gap):.0%} {'above' if gap >= 0 else 'below'} today's price"),
                  ("Likely range", f"{money(low)} to {money(high)}", "middle half of similar companies"),

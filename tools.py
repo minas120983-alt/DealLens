@@ -395,13 +395,13 @@ def bank_controls(company: data.Company, wacc: engine.Wacc) -> None:
 # Valued against similar companies: the one thing to argue about is the multiple
 # --------------------------------------------------------------------------
 def multiple_in_use(company: data.Company, choice) -> float:
-    return kept(f"{company.ticker}|multiple|{choice.key}", round(choice.multiple, 1))
+    return kept(f"{company.ticker}|multiple|{choice.key}", choice.multiple)
 
 
 def multiple_control(company: data.Company, choice) -> None:
-    start = round(choice.multiple, 1)
+    start, n = choice.multiple, method.places(choice.key)
     kept_slider(f"{method.RATIOS[choice.key][0]} it deserves", f"{company.ticker}|multiple|{choice.key}", start,
-                0.0, round(max(start * 2.5, 1.0), 1), 0.1, "%.1fx",
+                0.0, round(max(start * 2.5, 1.0), 1), 0.1 if n == 1 else 0.01, f"%.{n}fx",
                 "Starts at the middle of similar companies. Move it up if this one is better than them, down if worse.")
 
 
