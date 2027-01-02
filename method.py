@@ -190,6 +190,10 @@ def panel(v: SimpleNamespace, choice: Choice) -> None:
     """Names the method, says why it fits, and why each other one comes second."""
     ticker, money = v.company.ticker, v.money
     with st.container(key="methodpanel"):
+        if not any(choice.values.values()) and "cash" not in choice.values:
+            st.html('<div class="method"><b>Not valued yet</b><p>This company is best compared with similar ones, and there '
+                    "aren't 3 with usable figures. Add some under The numbers and a value will appear.</p></div>")
+            return
         st.html(f'<div class="method"><b>Valued by: {html.escape(NAMES[choice.best][0].lower() + NAMES[choice.best][1:])}</b>'
                 f'<p>{html.escape(choice.why)}</p></div>')
         if choice.key != choice.best:

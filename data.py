@@ -914,7 +914,7 @@ _BUILT_IN_PEERS = {
     "drug-manufacturers-general": "AZN.L GSK.L PFE MRK NVS SAN.PA ABBV",
     "banks-diversified": "HSBA.L BARC.L STAN.L JPM BAC C WFC",
     "banks-regional": "LLOY.L NWG.L USB PNC TFC",
-    "telecom-services": "VOD.L BT-A.L VZ T DTE.DE ORA.PA TEF",
+    "telecom-services": "VOD.L BT-A.L VZ T DTE.DE ORA.PA TEF.MC",
     "beverages-non-alcoholic": "KO PEP KDP CCEP MNST",
     "beverages-wineries-distilleries": "DGE.L RI.PA BF-B STZ CPR.MI",
     "beverages-brewers": "ABI.BR HEIA.AS TAP CARL-B.CO",
@@ -923,13 +923,13 @@ _BUILT_IN_PEERS = {
     "restaurants": "MCD SBUX YUM CMG CPG.L",
     "auto-manufacturers": "TSLA F GM VOW3.DE BMW.DE TM STLA",
     "aerospace-defense": "BA.L RR.L LMT RTX GD NOC AIR.PA",
-    "airlines": "IAG.L EZJ.L RYAAY DAL UAL LUF.DE",
+    "airlines": "IAG.L EZJ.L RYAAY DAL UAL LHA.DE",
     "other-industrial-metals-mining": "RIO.L BHP AAL.L GLEN.L VALE",
     "copper": "FCX ANTO.L SCCO",
     "utilities-regulated-electric": "NG.L SSE.L DUK SO NEE IBE.MC",
     "luxury-goods": "MC.PA RMS.PA CFR.SW BRBY.L KER.PA",
     "footwear-accessories": "NKE ADS.DE PUM.DE DECK JD.L",
-    "entertainment": "DIS NFLX WBD UMG.AS",
+    "entertainment": "DIS NFLX LYV UMG.AS",
     "specialty-industrial-machinery": "SIE.DE SMIN.L IMI.L SPX.L EMR ITW",
     "home-improvement-retail": "KGF.L HD LOW",
     "tobacco": "BATS.L IMB.L PM MO",
@@ -937,11 +937,50 @@ _BUILT_IN_PEERS = {
     "specialty-business-services": "REL.L RTO.L CTAS",
     "residential-construction": "BTRW.L PSN.L TW.L BKG.L DHI LEN",
     "insurance-life": "PRU.L LGEN.L AV.L MET PRU",
+    "reit-diversified": "LAND.L BLND.L LMP.L WPC BNL",
+    "reit-industrial": "SGRO.L BBOX.L PLD STAG FR",
+    "reit-retail": "SUPR.L HMSO.L O SPG REG KIM",
+    "reit-office": "DLN.L GPE.L BXP VNO KRC",
+    "reit-residential": "GRI.L UTG.L MAA ESS UDR CPT",
+    "reit-healthcare-facilities": "WELL VTR OHI DOC",
+    "insurance-diversified": "AV.L ALV.DE CS.PA ZURN.SW AIG G.MI",
+    "insurance-property-casualty": "ADM.L HSX.L LRE.L TRV CB ALL",
+    "asset-management": "ABDN.L MNG.L BLK TROW BEN",
+    "capital-markets": "GS MS SCHW IBKR",
+    "utilities-diversified": "CNA.L SSE.L ENGI.PA SRE ENEL.MI",
+    "utilities-regulated-water": "SVT.L UU.L PNN.L AWK WTRG",
+    "utilities-regulated-gas": "ATO NI SR NG.L",
+    "oil-gas-e-p": "HBR.L COP EOG FANG DVN",
+    "gold": "FRES.L EDV.L NEM AEM KGC",
+    "steel": "NUE STLD MT.AS RS",
+    "specialty-chemicals": "CRDA.L JMAT.L LIN ECL SHW",
+    "farm-heavy-construction-machinery": "CAT DE PCAR VOLV-B.ST CMI",
+    "medical-devices": "SN.L MDT ABT SYK BSX",
+    "biotechnology": "AMGN GILD VRTX REGN BIIB",
+    "healthcare-plans": "UNH ELV CI HUM",
+    "travel-services": "BKNG EXPE ABNB CCL RCL",
+    "lodging": "IHG.L WTB.L MAR HLT",
+    "gambling": "ENT.L FLUT DKNG LTMC.MI",
+    "information-technology-services": "ACN IBM CAP.PA CTSH",
+    "railroads": "UNP CSX NSC CNR.TO",
+    "integrated-freight-logistics": "UPS FDX DHL.DE",
+    "apparel-retail": "FRAS.L TJX ROST ITX.MC HM-B.ST",
+    "building-materials": "CRH VMC MLM HEI.DE",
+    "financial-data-stock-exchanges": "LSEG.L EXPN.L SPGI MCO ICE",
+    "engineering-construction": "BBY.L KIE.L DG.PA J",
+    "communication-equipment": "CSCO NOK MSI ERIC-B.ST",
+    "computer-hardware": "DELL HPQ HPE LOGI",
 }
 
 
 def built_in_peers(ticker: str, name: str, industry_key: str) -> list[str]:
-    listed = [t for t in _BUILT_IN_PEERS.get(industry_key or "", "").split() if t != ticker]
+    key = industry_key or ""
+    found = _BUILT_IN_PEERS.get(key, "").split()
+    if not found:      # the nearest relative: another kind of property trust, insurer or utility
+        family = key.split("-")[0]
+        found = next((names.split() for k, names in _BUILT_IN_PEERS.items()
+                      if family in ("reit", "insurance", "utilities", "banks") and k.startswith(family + "-")), [])
+    listed = [t for t in found if t != ticker]
     # The same business listed elsewhere (SHEL and SHEL.L) is not a comparable.
     stem = ticker.split(".")[0]
     listed = [t for t in listed if t.split(".")[0] != stem]
