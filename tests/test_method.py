@@ -111,3 +111,17 @@ def test_files_still_work_for_every_method(ticker):
         picked = next(k for k, name in method.NAMES.items() if name == key)
         app.pills(key=f"{ticker}|method").set_value(picked).run()
         assert not app.exception
+
+
+def test_every_kind_of_company_has_someone_to_compare_with():
+    for key, ticker in (("reit-diversified", "LAND.L"), ("insurance-diversified", "AV.L"), ("insurance-reinsurance", "X"),
+                        ("reit-hotel-motel", "X"), ("utilities-renewable", "X")):
+        assert len(data.built_in_peers(ticker, "", key)) >= 3, key
+    assert data.built_in_peers("X", "", "something-new") == []
+
+
+def test_no_peers_says_so_plainly(monkeypatch):
+    monkeypatch.setattr(data, "suggest_peers", lambda *a: [])
+    monkeypatch.setitem(__import__("tests.fake_yahoo", fromlist=["x"]).COMPANIES["BANK.L"], "industry", "REIT - Diversified")
+    app = open_app("BANK.L")
+    assert not app.exception and "Not valued yet" in page_text(app)
