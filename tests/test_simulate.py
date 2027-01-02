@@ -60,3 +60,10 @@ def test_section_shows(ticker):
     assert not app.exception and "10,000 futures" in page_text(app) and "Usual miss" in page_text(app)
     app.segmented_control(key=f"{ticker}|unsure").set_value("Very unsure").run()
     assert not app.exception
+
+
+def test_dots_survive_packing():
+    dots = np.array([0, 63, 64, 2047, simulate.SCALE, simulate.UNDER, simulate.OVER])
+    text = simulate.packed(dots)
+    back = [simulate.LETTERS.tolist().index(a) * 64 + simulate.LETTERS.tolist().index(b) for a, b in zip(text[::2], text[1::2])]
+    assert back == dots.tolist()
