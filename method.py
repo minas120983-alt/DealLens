@@ -186,6 +186,13 @@ def warning(choice: Choice, price: float, money) -> str:
     return ""
 
 
+def first_words(company: data.Company, subtract_pay: bool) -> None:
+    """Why the method fits, which is known before the similar companies arrive."""
+    order, why = preferred(company, subtract_pay)
+    name = NAMES[order[0]]
+    st.html(f'<div class="method"><b>Valued by: {html.escape(name[0].lower() + name[1:])}</b><p>{html.escape(why)}</p></div>')
+
+
 def panel(v: SimpleNamespace, choice: Choice) -> None:
     """Names the method, says why it fits, and why each other one comes second."""
     ticker, money = v.company.ticker, v.money

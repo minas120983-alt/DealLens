@@ -540,7 +540,7 @@ def workbench(raw: data.Company) -> None:
             implied = engine.implied_growth(company.price, inputs)
 
     # ---- headline. A cash flow one can show before the slower downloads of similar companies ----
-    above, explained = st.container(), st.container()
+    above, explained = st.container(key="above"), st.empty()
     asked = st.session_state.get(f"{ticker}|method") or method.preferred(company, subtract_pay)[0][0]
     early = asked == "cash" and result is not None and result.value_per_share > 0
 
@@ -556,6 +556,9 @@ def workbench(raw: data.Company) -> None:
     if early:
         with above:
             cash_headline()
+    if f"{ticker}|peers" not in st.session_state and not company.is_demo:
+        with explained.container(key="methodwait"):      # holds its place while similar companies download
+            method.first_words(company, subtract_pay)
     actions = st.container(key="actions", horizontal=True, vertical_alignment="center")
     peers, problems = load_peers(company)
     analysis = peer_analysis(company, peers)
@@ -564,7 +567,7 @@ def workbench(raw: data.Company) -> None:
                            analysis=analysis, money=money, big=big, bank=bank, deal=None, cases=[], field=[])
     choice = view.choice = method.choose(view, peers, dcf_on, subtract_pay)
     by_cash, by_peers = choice.key == "cash" and dcf_on, choice.key in method.RATIOS and bool(choice.values.get(choice.key))
-    with explained:
+    with explained.container():
         method.panel(view, choice)
     if by_cash and not early:
         with above:
@@ -829,3 +832,4 @@ elif st.query_params.get("view") == "study":
 else:
     landing()
 ui.footer()
+ui.one_step_back()

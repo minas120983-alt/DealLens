@@ -115,6 +115,15 @@ def spreads_for(v: SimpleNamespace) -> dict[str, Spread]:
 # --------------------------------------------------------------------------
 # The section
 # --------------------------------------------------------------------------
+SCALE, UNDER, OVER = 4093, 4094, 4095      # positions along the chart, then two marks for "off the edge"
+LETTERS = np.array(list("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"))
+
+
+def packed(dots: np.ndarray) -> str:
+    """Two letters a dot. Less than half the size of a list of numbers, so sliders stay quick on slow wifi."""
+    return "".join(np.stack([LETTERS[dots // 64], LETTERS[dots % 64]], axis=1).ravel())
+
+
 def section(v: SimpleNamespace) -> None:
     if v.choice.key not in ("cash", "roe") or (v.choice.key == "cash" and v.result is None):
         return
@@ -131,12 +140,12 @@ def section(v: SimpleNamespace) -> None:
         # Show nearly every try. Far-off ones are left off the chart but still counted in every figure.
         end = max(float(np.percentile(values, 99.5)), c.price * 1.25)
         start = max(min(float(np.percentile(values, 0.5)), c.price * 0.75) - 0.03 * end, 0.0)
-        dots = np.floor((values - start) / (end - start) * 9999)
-        dots = np.where((values < start) | (values > end), np.where(values > end, 10_000, -1), dots).astype(int)
-        missing = int(np.sum((dots < 0) | (dots > 9999)))
+        dots = np.floor((values - start) / (end - start) * SCALE)
+        dots = np.where(values > end, OVER, np.where(values < start, UNDER, dots)).astype(int)
+        missing = int(np.sum(dots > SCALE))
         ui.futures(ticker, {
-            "dots": dots.tolist(),
-            "price": (c.price - start) / (end - start) * 9999, "price_text": money(c.price),
+            "dots": packed(dots),
+            "price": (c.price - start) / (end - start) * SCALE, "price_text": money(c.price),
             "ticks": [{"at": (t - start) / (end - start), "text": ui.short_money(money(t))}
                       for t in ui.axis(start, end)],
             "above": o.above,

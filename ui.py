@@ -116,6 +116,12 @@ def company_header(name: str, meta: str, price: str, invented: bool) -> None:
             f'</div><div class="price">{html.escape(price)}</div></div>')
 
 
+def one_step_back() -> None:
+    """Makes the browser's Back button work on Streamlit's hosting."""
+    with st.container(key="backfix"):
+        _part("back", {}, "back")
+
+
 def footer() -> None:
     st.html('<div class="footer"><div class="big">What is the share price<br>betting on?</div>'
             '<div class="small">For education only. This is not investment advice. Data can be delayed or wrong.'
