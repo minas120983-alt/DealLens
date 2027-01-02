@@ -96,7 +96,7 @@ html { scroll-behavior: smooth; }
   padding: 0; line-height: 1.1; }
 .section-head p { color: var(--mist); margin: 0; max-width: 30rem; }
 .st-key-fieldpanel, .st-key-controls, .st-key-curvepanel, .st-key-numbers, .st-key-further, .st-key-comparepanel,
-.st-key-watchpanel, .st-key-newspanel, .st-key-viewpanel, .st-key-futurespanel {
+.st-key-watchpanel, .st-key-newspanel, .st-key-viewpanel, .st-key-futurespanel, .st-key-studypanel {
   background: var(--panel); border: 1px solid var(--line); border-radius: .9rem; padding: 1.2rem 1.35rem; }
 .st-key-valuation { margin-top: 1.6rem; }
 @media (min-width: 901px) {
@@ -207,7 +207,7 @@ button[data-variant="pills"]:hover p { color: #060914; }
   .company .price { font-size: 1.9rem; }
   .section-head { margin-top: 2.8rem; }
   .st-key-fieldpanel, .st-key-controls, .st-key-curvepanel, .st-key-numbers, .st-key-further, .st-key-comparepanel,
-  .st-key-watchpanel, .st-key-newspanel, .st-key-viewpanel, .st-key-futurespanel { padding: 1rem .85rem; }
+  .st-key-watchpanel, .st-key-newspanel, .st-key-viewpanel, .st-key-futurespanel, .st-key-studypanel { padding: 1rem .85rem; }
   .footer { padding-left: 1rem; padding-right: 1rem; }
 }
 
